@@ -19,7 +19,7 @@ import io.github.myrddraall.mcsingularity.registry.ModRegistries;
  */
 public final class SicknessVisuals {
     /** Seconds to ease to a new strength, so effects fade in, out and between levels. */
-    private static final double EASE_SECONDS = 1.5;
+    private static final double EASE_SECONDS = 3.0;
     private static final RandomSource RANDOM = RandomSource.create();
 
     /** The current nausea came with teleportation sickness. */

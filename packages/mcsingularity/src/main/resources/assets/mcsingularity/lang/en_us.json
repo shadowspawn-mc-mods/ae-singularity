@@ -44,5 +44,6 @@
   "mcsingularity.configuration.cameraSway": "Sickness camera sway",
   "mcsingularity.configuration.screenWarp": "Sickness screen warp",
   "mcsingularity.configuration.blindnessFlashLevel": "Blindness flashes from level (0 = off)",
-  "mcsingularity.configuration.sicknessSlownessLevel": "Slowness from nausea level (0 = off)"
+  "mcsingularity.configuration.sicknessSlownessLevel": "Slowness from nausea level (0 = off)",
+  "mcsingularity.configuration.sicknessTeleportsPerLevel": "Teleports per nausea level"
 }

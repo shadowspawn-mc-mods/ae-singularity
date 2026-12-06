@@ -2,32 +2,38 @@ package io.github.myrddraall.mcsingularity.core;
 
 /** Camera sway for teleportation sickness: offsets in degrees. No Minecraft types, for unit tests. */
 public final class SwayMath {
-    /** Peak roll at level I and strength 1; level n sways n squared times as much. */
-    public static final double DEGREES_AT_LEVEL_ONE = 0.4;
+    /** Peak roll at level V and strength 1. Lower levels follow a cube curve: (level / 5)^3 of it. */
+    public static final double DEGREES_AT_LEVEL_FIVE = 6.0;
 
     private SwayMath() {}
 
     /**
-     * Peak sway in degrees. Grows with the square of the level (1 = level I), so the first levels
-     * barely sway and the last ones a lot: 0.4, 1.6, 3.6, 6.4, 10 degrees for I to V at strength 1.
+     * Peak sway in degrees. Grows with the cube of the level (1 = level I), so the first levels
+     * barely sway: about 0.05, 0.4, 1.3, 3.1, 6 degrees for I to V at strength 1.
      * 0 for level 0 or strength 0.
      */
     public static double amplitude(int level, double strength) {
         if (level <= 0 || strength <= 0) {
             return 0;
         }
-        return DEGREES_AT_LEVEL_ONE * level * level * strength;
+        return DEGREES_AT_LEVEL_FIVE * curve(level) * strength;
     }
 
-    /** FOV warp at level I and strength 1, as a fraction of the FOV; level n warps n squared as much. */
-    public static final double WARP_AT_LEVEL_ONE = 0.004;
+    /** (level / 5)^3: the shared growth curve, 1 at level V. */
+    private static double curve(int level) {
+        double x = level / 5.0;
+        return x * x * x;
+    }
 
-    /** Peak FOV warp as a fraction (0.1 = +-10%): 0.4% at level I up to 10% at level V; 0 if off. */
+    /** FOV warp at level V and strength 1, as a fraction of the FOV; same cube curve below it. */
+    public static final double WARP_AT_LEVEL_FIVE = 0.05;
+
+    /** Peak FOV warp as a fraction (0.05 = +-5%): about 0.04% at level I up to 5% at V; 0 if off. */
     public static double warp(int level, double strength) {
         if (level <= 0 || strength <= 0) {
             return 0;
         }
-        return WARP_AT_LEVEL_ONE * level * level * strength;
+        return WARP_AT_LEVEL_FIVE * curve(level) * strength;
     }
 
     /** FOV multiplier at time {@code ticks}: a slow breathing zoom of +-{@code warp}. */

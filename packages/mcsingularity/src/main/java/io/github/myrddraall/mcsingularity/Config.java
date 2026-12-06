@@ -54,9 +54,11 @@ public final class Config {
     public static final ModConfigSpec.DoubleValue SICKNESS_NAUSEA_LENGTH = B
             .comment("Nausea length as a multiple of the sickness length (2.0 = twice as long)")
             .defineInRange("sicknessNauseaLength", 2.0, 0.0, 100.0);
+    public static final ModConfigSpec.IntValue SICKNESS_TELEPORTS_PER_LEVEL = B
+            .comment("Teleports while still nauseous needed to raise the nausea one level")
+            .defineInRange("sicknessTeleportsPerLevel", 2, 1, 100);
     public static final ModConfigSpec.IntValue SICKNESS_NAUSEA_MAX_LEVEL = B
-            .comment("Teleporting while still nauseous raises the nausea level by one, up to this level.",
-                    "1 = no stacking.")
+            .comment("Highest nausea level stacking can reach. 1 = no stacking.")
             .defineInRange("sicknessNauseaMaxLevel", 5, 1, 256);
     public static final ModConfigSpec.IntValue SICKNESS_SLOWNESS_LEVEL = B
             .comment("Nausea level from which teleported mobs and players also get Slowness: Slowness I at this",

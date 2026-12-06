@@ -23,6 +23,9 @@ public final class TeleportSickness {
      */
     private static final String SICK_UNTIL = "mcsingularity:teleport_sick_until";
 
+    /** Entity data key: teleports taken while nauseous since the nausea started (sets its level). */
+    private static final String STACKS = "mcsingularity:teleport_sick_stacks";
+
     /** True if pads must not teleport {@code entity} yet. */
     public static boolean isSick(@Nullable Entity entity) {
         if (entity == null) {
@@ -76,9 +79,11 @@ public final class TeleportSickness {
             if (e instanceof LivingEntity living) {
                 int amplifier = 0;
                 if (nausea && nauseaTicks > 0) {
-                    // Teleported while still nauseous: one level up.
-                    var current = living.getEffect(MobEffects.CONFUSION);
-                    amplifier = current == null ? 0 : Math.min(current.getAmplifier() + 1, maxAmplifier);
+                    // Each teleport while still nauseous is a stack; every N stacks is one level up.
+                    var data = living.getPersistentData();
+                    int stacks = living.hasEffect(MobEffects.CONFUSION) ? data.getInt(STACKS) + 1 : 0;
+                    data.putInt(STACKS, stacks);
+                    amplifier = Math.min(stacks / Config.SICKNESS_TELEPORTS_PER_LEVEL.get(), maxAmplifier);
                     living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, nauseaTicks, amplifier));
                     // Slowness I from the configured level, one more per level above it.
                     int slowFrom = Config.SICKNESS_SLOWNESS_LEVEL.get();

@@ -133,7 +133,7 @@ public final class TeleporterPadTests {
     }
 
     /** Slowness starts at nausea level III (Slowness I) and is absent below it. */
-    @GameTest(template = EMPTY, timeoutTicks = 500)
+    @GameTest(template = EMPTY, timeoutTicks = 900)
     public static void slownessFromLevelThree(GameTestHelper helper) {
         buildNetwork(helper);
         placePad(helper, 2, 18L, AEItems.CELL_COMPONENT_1K);
@@ -172,9 +172,10 @@ public final class TeleporterPadTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(reachedB.get(), "pig has not reached B yet");
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
-            // Nausea lasts twice the sickness, so the second teleport found it active: level II.
+            // Nausea lasts twice the sickness, so the second teleport found it active: one stack, but
+            // a level takes two, so still level I.
             var nausea = pig.getEffect(MobEffects.CONFUSION);
-            helper.assertTrue(nausea != null && nausea.getAmplifier() == 1, "nausea after 2 teleports: " + nausea);
+            helper.assertTrue(nausea != null && nausea.getAmplifier() == 0, "nausea after 2 teleports: " + nausea);
         });
     }
 
