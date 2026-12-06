@@ -23,7 +23,7 @@ The old code is used as a reference for what the pad does, not for how it is bui
 
 Behaviour to keep:
 
-- **Pad form.** An AE2 cable-bus part (`UpgradeablePart`) that requires a channel. Collision box is 2-14 / 4-12.
+- **Pad form.** An AE2 cable-bus part (`UpgradeablePart`) that requires a channel. **Decided: it stays a part; no full-block pad.** Collision box is 2-14 / 4-12.
 - **Slots:**
   - Quantum Entangled Singularity (the link key; the slot only accepts singularities that have a `freq`)
   - mode component (sets mode and range)
@@ -38,7 +38,7 @@ Behaviour to keep:
 - **Link modes:**
   - `ENTITY_ONEWAY_TO_A` / `TO_B`
   - `ENTITY_TWOWAY` (swap)
-  - `SPATIAL_TWOWAY` (stub in the old code)
+  - `SPATIAL_TWOWAY` (stub in the old code; **in scope for v1**, see Phase 5)
 - **Energy.**
   - The pad charges an internal buffer plus the energy cell from the grid at `chargeRate × (1 + accel cards × reduction)`.
   - Cost is `cost × range³ × max(0, 1 − energyCards × 0.25)`.
@@ -190,16 +190,22 @@ Tracking where each singularity is breaks into three parts.
 - "In transit" status from `SingularityRegistry`
 - Done when: a pad on a Create elevator or train re-links after stopping at a new spot
 
-**Phase 5: Spatial mode and polish**
-- Spatial swap (the old stub). Investigate reusing AE2 spatial internals; may be cut.
+**Phase 5: Spatial mode (v1 scope)**
+- When both pads hold spatial components, their cube areas swap **blocks, block entities and entities**. Cost and cooldown follow `spatialSwapCost` / `spatialCooldown`, using the smaller range of the two pads, as the old code did.
+- Blocks are swapped in each side's **own block space**: plot coordinates on a Sable ship, world coordinates otherwise. Block states are rotated by the 90° difference between the two pad faces (`BlockState.rotate`/`mirror`). Entities go through the pose-aware transfer from Phase 3.
+- Block entities move with their NBT. Respect AE2's spatial blacklist tag, plus our own `mcsingularity:spatial_immovable` tag. Never move bedrock or blocks that can't be broken.
+- Study AE2's spatial IO and storage-cell code for how it moves regions safely (neighbour updates, lighting, ticking, chunk loading). Reuse its approach, not its internals.
+- Done when: a 3×3×3 spatial swap between ground and a rotated Aeronautics ship moves blocks, a chest with its contents, and a player intact
+
+**Phase 6: Polish**
 - Recipes, models and textures, datagen, Jade tooltip, JEI info, Ponder (if Create is present)
 
-## Open questions
+## Decisions
 
-1. **Pad form.** Keep it as a cable part like the old mod, or add a full-block pad? A full block is simpler for Sable and Create movement and allows a floor-standing visual. It could also be both.
-2. **Mod ID and package.** Currently `mcsingularity` / `io.github.myrddraall.mcsingularity`.
-3. **License.** Currently All Rights Reserved; the old project used the same.
-4. **Spatial mode.** Is it in scope for v1?
+1. **Pad form:** an AE2 cable-bus part, as in the old mod. No full-block pad.
+2. **Mod ID and package:** `mcsingularity` / `io.github.myrddraall.mcsingularity`.
+3. **License:** MIT.
+4. **Spatial mode:** in scope for v1 (Phase 5).
 
 ## Dev notes
 

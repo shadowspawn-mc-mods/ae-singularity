@@ -11,5 +11,5 @@
     "github.actions.pack": "mkdir -p \"$ARTIFACT_OUTPUT_DIR\" && cp \"build/libs/mcsingularity-${PROJECT_VERSION}.jar\" \"$ARTIFACT_OUTPUT_DIR/\" && gitflow pack"
   },
   "author": "myrddraall",
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

@@ -26,7 +26,7 @@
   },
   "keywords": [],
   "author": "myrddraall",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": "myrddraall/mc-singularity.git",
   "engines": {
     "node": ">=24"
