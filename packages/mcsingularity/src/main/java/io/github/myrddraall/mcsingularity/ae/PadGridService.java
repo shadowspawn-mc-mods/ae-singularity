@@ -20,6 +20,7 @@ import io.github.myrddraall.mcsingularity.core.LinkMode;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
+import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -66,7 +67,6 @@ public final class PadGridService implements IGridServiceProvider {
                 pad.setStatus(PadStatus.OFFLINE);
                 continue;
             }
-            forgetDepartedArrivals(pad);
             long freq = pad.getFrequency();
             if (freq == 0) {
                 pad.setStatus(PadStatus.NO_SINGULARITY);
@@ -84,24 +84,6 @@ public final class PadGridService implements IGridServiceProvider {
                 tickPair(group.get(0), group.get(1));
             }
         }
-    }
-
-    /** Arrivals that have walked off the pad may be sent again. */
-    private static void forgetDepartedArrivals(TeleporterPadPart pad) {
-        var level = pad.getServerLevel();
-        if (!pad.hasArrivals() || level == null) {
-            return;
-        }
-        var here = new ArrayList<Entity>();
-        var own = pad.getArea(pad.getRange());
-        if (own != null) {
-            here.addAll(EntityTransfer.scan(level, own));
-        }
-        var landing = pad.getArrivalArea();
-        if (landing != null) {
-            here.addAll(EntityTransfer.scan(level, landing));
-        }
-        pad.retainArrivals(here);
     }
 
     private static void log(String what, TeleporterPadPart from, TeleporterPadPart to, List<Entity> moved) {
@@ -174,13 +156,13 @@ public final class PadGridService implements IGridServiceProvider {
         if (src == null || dst == null) {
             return;
         }
-        var found = from.departures(EntityTransfer.scan(level, src));
+        var found = EntityTransfer.scan(level, src);
         if (found.isEmpty()) {
             from.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
         }
         EntityTransfer.move(found, src, level, dst);
-        to.markArrived(found, dst);
+        TeleportSickness.apply(found);
         log("send", from, to, found);
         from.pay(cost[0]);
         to.pay(cost[1]);
@@ -202,8 +184,8 @@ public final class PadGridService implements IGridServiceProvider {
         if (srcA == null || srcB == null || dstA == null || dstB == null) {
             return;
         }
-        var foundA = a.departures(EntityTransfer.scan(level, srcA));
-        var foundB = b.departures(EntityTransfer.scan(level, srcB));
+        var foundA = EntityTransfer.scan(level, srcA);
+        var foundB = EntityTransfer.scan(level, srcB);
         if (foundA.isEmpty() && foundB.isEmpty()) {
             int scan = Config.SCAN_COOLDOWN.get();
             a.startCooldown(scan);
@@ -212,8 +194,8 @@ public final class PadGridService implements IGridServiceProvider {
         }
         EntityTransfer.move(foundA, srcA, level, dstB);
         EntityTransfer.move(foundB, srcB, level, dstA);
-        b.markArrived(foundA, dstB);
-        a.markArrived(foundB, dstA);
+        TeleportSickness.apply(foundA);
+        TeleportSickness.apply(foundB);
         log("swap", a, b, foundA);
         log("swap", b, a, foundB);
         a.pay(cost[0]);

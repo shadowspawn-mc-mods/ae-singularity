@@ -1,0 +1,58 @@
+package io.github.myrddraall.mcsingularity.transfer;
+
+import java.util.List;
+
+import org.jetbrains.annotations.Nullable;
+
+import io.github.myrddraall.mcsingularity.Config;
+import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
+
+/** Teleportation sickness: blocks the next teleport for a while, optionally with nausea. */
+public final class TeleportSickness {
+    private TeleportSickness() {}
+
+    /** True if pads must not teleport {@code entity} yet. Only living entities can be sick. */
+    public static boolean isSick(@Nullable Entity entity) {
+        return entity instanceof LivingEntity living && living.hasEffect(ModRegistries.TELEPORT_SICKNESS);
+    }
+
+    /** Ender pearls, chorus fruit and ender entities (endermen, shulkers); commands are never blocked. */
+    public static void onTeleport(EntityTeleportEvent event) {
+        boolean blockable = event instanceof EntityTeleportEvent.EnderPearl
+                || event instanceof EntityTeleportEvent.ChorusFruit
+                || event instanceof EntityTeleportEvent.EnderEntity;
+        if (blockable && Config.SICKNESS_BLOCKS_OTHER_TELEPORTS.get() && isSick(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Nether and end portals. */
+    public static void onTravelToDimension(EntityTravelToDimensionEvent event) {
+        if (Config.SICKNESS_BLOCKS_PORTALS.get() && isSick(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Makes every living entity in {@code teleported} sick, if sickness is enabled. */
+    public static void apply(List<Entity> teleported) {
+        int duration = Config.SICKNESS_DURATION.get();
+        if (duration <= 0 || teleported == null) {
+            return;
+        }
+        boolean nausea = Config.SICKNESS_NAUSEA.get();
+        for (var e : teleported) {
+            if (e instanceof LivingEntity living && living.isAlive()) {
+                living.addEffect(new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, duration));
+                if (nausea) {
+                    living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, duration));
+                }
+            }
+        }
+    }
+}

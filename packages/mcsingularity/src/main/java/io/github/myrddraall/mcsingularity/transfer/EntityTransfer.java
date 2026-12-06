@@ -18,7 +18,7 @@ import net.neoforged.neoforge.common.Tags;
 public final class EntityTransfer {
     private EntityTransfer() {}
 
-    /** Root entities (not passengers) whose position is inside {@code area}. */
+    /** Root entities (not passengers, not teleport-sick) whose position is inside {@code area}. */
     public static List<Entity> scan(ServerLevel level, Box area) {
         if (level == null || area == null) {
             return List.of();
@@ -28,6 +28,7 @@ public final class EntityTransfer {
                 && !e.isSpectator()
                 && !e.isPassenger()
                 && !e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
+                && !TeleportSickness.isSick(e)
                 && area.contains(new Vec3d(e.getX(), e.getY(), e.getZ())));
     }
 

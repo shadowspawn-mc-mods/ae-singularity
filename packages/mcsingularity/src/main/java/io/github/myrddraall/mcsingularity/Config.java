@@ -44,6 +44,20 @@ public final class Config {
     public static final ModConfigSpec.IntValue INTERNAL_BUFFER = B
             .comment("Internal AE buffer of a pad")
             .defineInRange("internalBuffer", 50000, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.IntValue SICKNESS_DURATION = B
+            .comment("Teleportation sickness length in ticks. A sick mob or player cannot be teleported",
+                    "until it wears off. 0 turns sickness off.")
+            .defineInRange("sicknessDuration", 100, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.BooleanValue SICKNESS_NAUSEA = B
+            .comment("Also give nausea (the wobbly screen) for the length of the sickness")
+            .define("sicknessNausea", true);
+    public static final ModConfigSpec.BooleanValue SICKNESS_BLOCKS_OTHER_TELEPORTS = B
+            .comment("Sickness also stops ender pearls, chorus fruit and endermen/shulkers teleporting.",
+                    "Commands (/tp, /spreadplayers) always work.")
+            .define("sicknessBlocksOtherTeleports", true);
+    public static final ModConfigSpec.BooleanValue SICKNESS_BLOCKS_PORTALS = B
+            .comment("Sickness also stops nether and end portals")
+            .define("sicknessBlocksPortals", false);
 
     static { B.pop(); }
 

@@ -8,7 +8,9 @@ import io.github.myrddraall.mcsingularity.ae.PadSettings;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import net.minecraft.core.component.DataComponentType;
+import io.github.myrddraall.mcsingularity.effect.TeleportSicknessEffect;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -24,6 +26,8 @@ public final class ModRegistries {
             MCSingularity.MODID);
     private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister
             .createDataComponents(Registries.DATA_COMPONENT_TYPE, MCSingularity.MODID);
+    private static final DeferredRegister<MobEffect> EFFECTS = DeferredRegister.create(Registries.MOB_EFFECT,
+            MCSingularity.MODID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
             MCSingularity.MODID);
 
@@ -32,6 +36,9 @@ public final class ModRegistries {
 
     public static final DeferredHolder<MenuType<?>, MenuType<TeleporterPadMenu>> TELEPORTER_PAD_MENU = MENUS
             .register("teleporter_pad", () -> TeleporterPadMenu.TYPE);
+
+    public static final DeferredHolder<MobEffect, TeleportSicknessEffect> TELEPORT_SICKNESS = EFFECTS
+            .register("teleportation_sickness", TeleportSicknessEffect::new);
 
     /** Pad settings on a Memory Card. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<PadSettings>> EXPORTED_PAD_SETTINGS = COMPONENTS
@@ -53,6 +60,7 @@ public final class ModRegistries {
         ITEMS.register(modBus);
         MENUS.register(modBus);
         COMPONENTS.register(modBus);
+        EFFECTS.register(modBus);
         TABS.register(modBus);
     }
 }

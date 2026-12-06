@@ -1,5 +1,8 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import appeng.api.ids.AEComponents;
 import appeng.api.parts.PartHelper;
 import appeng.api.util.AEColor;
@@ -14,14 +17,17 @@ import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.ItemLike;
+import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -57,22 +63,61 @@ public final class TeleporterPadTests {
         });
     }
 
-    /** On a two-way link an arrival stays put until it steps off the pad; no ping-pong. */
-    @GameTest(template = EMPTY, timeoutTicks = 300)
-    public static void twoWayDoesNotBounceArrivals(GameTestHelper helper) {
+    /** Teleported mobs get sickness and stay where they landed while it lasts (default 100 ticks). */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void sicknessBlocksReteleport(GameTestHelper helper) {
         buildNetwork(helper);
         placePad(helper, 2, 14L, AEItems.CELL_COMPONENT_1K);
         placePad(helper, 8, 14L, AEItems.CELL_COMPONENT_1K);
-        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
 
-        // Checked every 10 ticks: a bounce takes about 40, so a single check can land on B by luck.
-        for (int t = 60; t <= 200; t += 10) {
+        // The send happens within a few ticks; from then until ~tick 100 the pig is sick and stays on B,
+        // although both pads are off cooldown from about tick 45.
+        for (int t = 50; t <= 90; t += 10) {
             helper.runAfterDelay(t, () -> {
                 helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
-                helper.assertEntityNotPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+                helper.assertTrue(TeleportSickness.isSick(pig), "pig is not sick");
+                helper.assertTrue(pig.hasEffect(MobEffects.CONFUSION), "pig has no nausea");
             });
         }
-        helper.runAfterDelay(201, helper::succeed);
+        helper.runAfterDelay(91, helper::succeed);
+    }
+
+    /** Sickness stops endermen and chorus fruit teleports; healthy mobs and commands are not stopped. */
+    @GameTest(template = EMPTY, timeoutTicks = 40)
+    public static void sicknessBlocksOtherTeleports(GameTestHelper helper) {
+        var enderman = helper.spawnWithNoFreeWill(EntityType.ENDERMAN, new BlockPos(3, 2, 2));
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(6, 2, 2));
+        double x = enderman.getX(), y = enderman.getY(), z = enderman.getZ();
+
+        helper.assertFalse(EventHooks.onEnderTeleport(enderman, x + 4, y, z).isCanceled(), "healthy enderman blocked");
+        helper.assertFalse(EventHooks.onChorusFruitTeleport(pig, x + 4, y, z).isCanceled(), "healthy chorus blocked");
+
+        TeleportSickness.apply(List.of(enderman, pig));
+        helper.assertTrue(EventHooks.onEnderTeleport(enderman, x + 4, y, z).isCanceled(), "sick enderman teleported");
+        helper.assertTrue(EventHooks.onChorusFruitTeleport(pig, x + 4, y, z).isCanceled(), "sick chorus teleported");
+        helper.assertFalse(EventHooks.onEntityTeleportCommand(pig, x + 4, y, z).isCanceled(), "/tp was blocked");
+        helper.succeed();
+    }
+
+    /** On a two-way link an entity goes back once the sickness and the cooldowns are over. */
+    @GameTest(template = EMPTY, timeoutTicks = 300)
+    public static void twoWayBouncesBackAfterCooldown(GameTestHelper helper) {
+        buildNetwork(helper);
+        placePad(helper, 2, 16L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 8, 16L, AEItems.CELL_COMPONENT_1K);
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+
+        var reachedB = new AtomicBoolean();
+        helper.onEachTick(() -> {
+            if (!reachedB.get() && helper.getEntities(EntityType.PIG, new BlockPos(8, 2, 2), 0.5).size() == 1) {
+                reachedB.set(true);
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(reachedB.get(), "pig has not reached B yet");
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+        });
     }
 
     @GameTest(template = EMPTY, timeoutTicks = 200)

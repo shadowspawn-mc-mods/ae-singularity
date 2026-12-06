@@ -9,7 +9,9 @@ import appeng.api.upgrades.Upgrades;
 import appeng.core.definitions.AEItems;
 import io.github.myrddraall.mcsingularity.ae.PadGridService;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -27,6 +29,8 @@ public final class MCSingularity {
         // One PadGridService per ME grid; links singularity pairs on the same grid.
         GridServices.register(PadGridService.class, PadGridService.class);
         modBus.addListener(MCSingularity::commonSetup);
+        NeoForge.EVENT_BUS.addListener(TeleportSickness::onTeleport);
+        NeoForge.EVENT_BUS.addListener(TeleportSickness::onTravelToDimension);
     }
 
     private static void commonSetup(FMLCommonSetupEvent event) {

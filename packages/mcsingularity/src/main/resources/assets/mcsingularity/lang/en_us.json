@@ -35,5 +35,8 @@
   "gui.mcsingularity.receive.low_signal": "Receive without signal",
   "gui.mcsingularity.energy.title": "Energy",
   "gui.mcsingularity.energy.rate": "Rate: %s",
-  "gui.mcsingularity.cooldown.title": "Cooldown"
+  "gui.mcsingularity.cooldown.title": "Cooldown",
+  "effect.mcsingularity.teleportation_sickness": "Teleportation Sickness",
+  "mcsingularity.configuration.sicknessDuration": "Teleportation sickness (ticks, 0 = off)",
+  "mcsingularity.configuration.sicknessNausea": "Sickness causes nausea"
 }
