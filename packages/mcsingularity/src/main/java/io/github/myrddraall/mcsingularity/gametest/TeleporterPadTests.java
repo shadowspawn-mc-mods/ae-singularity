@@ -24,6 +24,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -133,26 +134,30 @@ public final class TeleporterPadTests {
         helper.succeed();
     }
 
-    /** Slowness starts at sickness level III (Slowness I) and is absent below it. */
+    /** The sickness itself slows from level III (-15%, like Slowness I) and not below it. */
     @GameTest(template = EMPTY, timeoutTicks = 900)
     public static void slownessFromLevelThree(GameTestHelper helper) {
         buildNetwork(helper);
         placePad(helper, 2, 18L, AEItems.CELL_COMPONENT_1K);
         placePad(helper, 8, 18L, AEItems.CELL_COMPONENT_1K);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        var speed = pig.getAttribute(Attributes.MOVEMENT_SPEED);
+        var id = MCSingularity.id("teleportation_sickness_slowness");
 
         helper.onEachTick(() -> {
+            helper.assertFalse(pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "separate Slowness effect applied");
             var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
+            var mod = speed.getModifier(id);
             if (sickness != null && sickness.getAmplifier() < 2) {
-                helper.assertFalse(pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),
-                        "slowness at sickness level " + (sickness.getAmplifier() + 1));
+                helper.assertTrue(mod == null || mod.amount() == 0,
+                        "slowed at sickness level " + (sickness.getAmplifier() + 1) + ": " + mod);
             }
         });
         helper.succeedWhen(() -> {
             var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
             helper.assertTrue(sickness != null && sickness.getAmplifier() == 2, "sickness not level III yet: " + sickness);
-            var slow = pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
-            helper.assertTrue(slow != null && slow.getAmplifier() == 0, "slowness at level III: " + slow);
+            var mod = speed.getModifier(id);
+            helper.assertTrue(mod != null && Math.abs(mod.amount() + 0.15) < 1e-9, "level III slowness: " + mod);
         });
     }
 

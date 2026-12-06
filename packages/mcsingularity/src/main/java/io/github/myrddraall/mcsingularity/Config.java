@@ -59,8 +59,8 @@ public final class Config {
             .comment("Highest level stacking can reach. 1 = no stacking.")
             .defineInRange("sicknessMaxLevel", 5, 1, 256);
     public static final ModConfigSpec.IntValue SICKNESS_SLOWNESS_LEVEL = B
-            .comment("Sickness level from which mobs and players also get Slowness: Slowness I at this level,",
-                    "one more for each level above. Lasts as long as the sickness. 0 turns it off.")
+            .comment("Sickness level from which the sickness also slows mobs and players: 15% at this level,",
+                    "15% more for each level above (like Slowness I, II, ...). 0 turns it off.")
             .defineInRange("sicknessSlownessLevel", 3, 0, 256);
     public static final ModConfigSpec.BooleanValue SICKNESS_BLOCKS_OTHER_TELEPORTS = B
             .comment("The immunity also stops ender pearls, chorus fruit and endermen/shulkers teleporting.",

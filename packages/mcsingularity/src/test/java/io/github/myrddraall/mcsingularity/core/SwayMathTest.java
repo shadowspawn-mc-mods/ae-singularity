@@ -10,10 +10,10 @@ class SwayMathTest {
     void amplitudeGrowsSlowlyThenFaster() {
         double one = SwayMath.amplitude(1, 1.0);
         assertTrue(one > 0);
-        assertEquals(one * 8, SwayMath.amplitude(2, 1.0), 1e-9);
-        assertEquals(one * 125, SwayMath.amplitude(5, 1.0), 1e-9);
+        assertEquals(one * 2, SwayMath.amplitude(2, 1.0), 1e-9);
+        assertEquals(one * 16, SwayMath.amplitude(5, 1.0), 1e-9);
         assertEquals(6.0, SwayMath.amplitude(5, 1.0), 1e-9);
-        assertTrue(SwayMath.amplitude(2, 1.0) < 0.5);
+        assertEquals(0.375, SwayMath.amplitude(1, 1.0), 1e-9);
         assertEquals(one * 2, SwayMath.amplitude(1, 2.0), 1e-9);
     }
 
@@ -37,8 +37,8 @@ class SwayMathTest {
     }
 
     @Test
-    void warpGrowsWithCubeOfLevel() {
-        assertEquals(0.05 / 125, SwayMath.warp(1, 1.0), 1e-12);
+    void warpDoublesPerLevel() {
+        assertEquals(0.05 / 16, SwayMath.warp(1, 1.0), 1e-12);
         assertEquals(0.05, SwayMath.warp(5, 1.0), 1e-12);
         assertEquals(0, SwayMath.warp(5, 0), 1e-12);
         assertEquals(1.0, SwayMath.fovMultiplier(0, 0.1), 1e-12);

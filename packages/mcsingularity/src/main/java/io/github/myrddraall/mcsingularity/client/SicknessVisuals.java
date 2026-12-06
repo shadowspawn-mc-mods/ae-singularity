@@ -47,9 +47,9 @@ public final class SicknessVisuals {
             nextFlash = -1;
             return;
         }
-        // Gaps shrink at higher levels: 80-160 ticks at the first flashing level, 40-100 above it.
+        // Gaps shrink at higher levels: 80-160 ticks at the first flashing level, 20-50 above it.
         boolean worse = level > minLevel;
-        int minGap = worse ? 40 : 80, spread = worse ? 60 : 80;
+        int minGap = worse ? 20 : 80, spread = worse ? 30 : 80;
         if (nextFlash < 0) {
             nextFlash = tick + minGap / 2 + RANDOM.nextInt(spread);
         } else if (tick >= nextFlash) {

@@ -7,7 +7,6 @@ import org.jetbrains.annotations.Nullable;
 import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
@@ -34,17 +33,7 @@ public final class TeleportSickness {
             return false;
         }
         if (entity instanceof LivingEntity living) {
-            var effect = living.getEffect(ModRegistries.TELEPORT_SICKNESS);
-            if (effect == null) {
-                return false;
-            }
-            if (effect.isInfiniteDuration()) {
-                return true;
-            }
-            // Immune while more than (length - immunity) ticks are left, i.e. for the first `immunity` ticks.
-            int length = Config.SICKNESS_LENGTH.get();
-            int immunity = Math.min(Config.SICKNESS_IMMUNITY.get(), length);
-            return immunity > 0 && effect.getDuration() > length - immunity;
+            return isImmune(living.getEffect(ModRegistries.TELEPORT_SICKNESS));
         }
         var data = entity.getPersistentData();
         if (!data.contains(IMMUNE_UNTIL)) {
@@ -55,6 +44,23 @@ public final class TeleportSickness {
         }
         data.remove(IMMUNE_UNTIL);
         return false;
+    }
+
+    /**
+     * True if this sickness still gives teleport immunity: more than (length - immunity) ticks are
+     * left, i.e. it is in its first {@code sicknessImmunity} ticks. Also used by the client icon
+     * (server configs are synced to clients).
+     */
+    public static boolean isImmune(@Nullable MobEffectInstance effect) {
+        if (effect == null || !Config.SPEC.isLoaded()) {
+            return false;
+        }
+        if (effect.isInfiniteDuration()) {
+            return true;
+        }
+        int length = Config.SICKNESS_LENGTH.get();
+        int immunity = Math.min(Config.SICKNESS_IMMUNITY.get(), length);
+        return immunity > 0 && effect.getDuration() > length - immunity;
     }
 
     /** Ender pearls, chorus fruit and ender entities (endermen, shulkers); commands are never blocked. */
@@ -83,7 +89,6 @@ public final class TeleportSickness {
         int immunity = Math.min(Config.SICKNESS_IMMUNITY.get(), length);
         int maxAmplifier = Config.SICKNESS_MAX_LEVEL.get() - 1;
         int perLevel = Config.SICKNESS_TELEPORTS_PER_LEVEL.get();
-        int slowFrom = Config.SICKNESS_SLOWNESS_LEVEL.get();
         for (var e : teleported) {
             if (e == null || !e.isAlive()) {
                 continue;
@@ -94,11 +99,8 @@ public final class TeleportSickness {
                 int stacks = living.hasEffect(ModRegistries.TELEPORT_SICKNESS) ? data.getInt(STACKS) + 1 : 0;
                 data.putInt(STACKS, stacks);
                 int amplifier = Math.min(stacks / perLevel, maxAmplifier);
+                // The effect itself slows from sicknessSlownessLevel (see TeleportSicknessEffect).
                 living.addEffect(new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, length, amplifier));
-                int level = amplifier + 1;
-                if (slowFrom > 0 && level >= slowFrom) {
-                    living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, length, level - slowFrom));
-                }
             } else if (immunity > 0) {
                 e.getPersistentData().putLong(IMMUNE_UNTIL, e.level().getGameTime() + immunity);
             }
