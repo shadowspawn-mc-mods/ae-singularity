@@ -121,9 +121,9 @@ Tracking where each singularity is breaks into three parts.
 - The Waystones Sable addon is the reference for doing this.
 
 **c) Transfer: position only, no rotation.**
-- Same mapping as the old mod. The source area and destination area are axis-aligned boxes at the pads' resolved world positions. An entity's offset in the source box maps proportionally into the destination box.
+- Same mapping as the old mod. Each area is a box in its pad's own block grid: the world grid normally, the ship's grid on a ship. An entity's offset in the source box maps proportionally into the destination box.
 - **No rotation anywhere.** Entities keep their own yaw and pitch; neither the pad faces nor the ship's orientation changes them.
-- Scan entities in world space around the resolved world box, because entities standing on a ship are in world coordinates.
+- For pads not on a ship, the two grids are the same, so there is nothing to convert.
 - **Ships (Sable):** a ship keeps its blocks on its own straight block grid (plot chunks); the tilt only exists in rendering and collision. Pads and areas are always defined in their own grid, so blocks never need a transform.
   - Entities on or near a ship are in world coordinates. To scan a ship pad's area, convert each entity's **position** into the ship's grid and test it against the area there. To land at a ship pad, compute the landing point in the ship's grid and convert that point back to world coordinates.
   - These convert a single point between coordinate systems. No entity or block is ever rotated.
