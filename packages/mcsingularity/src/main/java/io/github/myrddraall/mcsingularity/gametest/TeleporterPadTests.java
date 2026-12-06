@@ -25,6 +25,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.event.EventHooks;
@@ -81,6 +82,34 @@ public final class TeleporterPadTests {
             });
         }
         helper.runAfterDelay(91, helper::succeed);
+    }
+
+    /** Items get sickness too: a dropped item stays on B while sick, then goes back to A. */
+    @GameTest(template = EMPTY, timeoutTicks = 300)
+    public static void itemsGetSicknessToo(GameTestHelper helper) {
+        buildNetwork(helper);
+        placePad(helper, 2, 17L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 8, 17L, AEItems.CELL_COMPONENT_1K);
+        // Centre of the block: at the corner an item misses the thin cable and pad and falls past them.
+        var item = helper.spawnItem(Items.DIAMOND, 2.5f, 2.2f, 2.5f);
+        item.setNeverPickUp();
+        item.setUnlimitedLifetime();
+
+        var stayedOnB = new AtomicBoolean();
+        for (int t = 50; t <= 90; t += 10) {
+            int tick = t;
+            helper.runAfterDelay(t, () -> {
+                helper.assertItemEntityPresent(Items.DIAMOND, new BlockPos(8, 2, 2), 1.0);
+                helper.assertTrue(TeleportSickness.isSick(item), "item is not sick");
+                if (tick == 90) {
+                    stayedOnB.set(true);
+                }
+            });
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(stayedOnB.get(), "still checking the stay on B");
+            helper.assertItemEntityPresent(Items.DIAMOND, new BlockPos(2, 2, 2), 1.0);
+        });
     }
 
     /** Sickness stops endermen and chorus fruit teleports; healthy mobs and commands are not stopped. */

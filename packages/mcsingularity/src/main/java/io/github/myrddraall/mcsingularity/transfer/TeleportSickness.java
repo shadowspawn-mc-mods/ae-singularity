@@ -17,9 +17,29 @@ import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 public final class TeleportSickness {
     private TeleportSickness() {}
 
-    /** True if pads must not teleport {@code entity} yet. Only living entities can be sick. */
+    /**
+     * Entity data key for non-living entities (items, minecarts, ...), which cannot hold effects: the
+     * game time at which their sickness ends.
+     */
+    private static final String SICK_UNTIL = "mcsingularity:teleport_sick_until";
+
+    /** True if pads must not teleport {@code entity} yet. */
     public static boolean isSick(@Nullable Entity entity) {
-        return entity instanceof LivingEntity living && living.hasEffect(ModRegistries.TELEPORT_SICKNESS);
+        if (entity == null) {
+            return false;
+        }
+        if (entity instanceof LivingEntity living) {
+            return living.hasEffect(ModRegistries.TELEPORT_SICKNESS);
+        }
+        var data = entity.getPersistentData();
+        if (!data.contains(SICK_UNTIL)) {
+            return false;
+        }
+        if (entity.level().getGameTime() < data.getLong(SICK_UNTIL)) {
+            return true;
+        }
+        data.remove(SICK_UNTIL);
+        return false;
     }
 
     /** Ender pearls, chorus fruit and ender entities (endermen, shulkers); commands are never blocked. */
@@ -39,7 +59,7 @@ public final class TeleportSickness {
         }
     }
 
-    /** Makes every living entity in {@code teleported} sick, if sickness is enabled. */
+    /** Makes every entity in {@code teleported} sick, if sickness is enabled. */
     public static void apply(List<Entity> teleported) {
         int duration = Config.SICKNESS_DURATION.get();
         if (duration <= 0 || teleported == null) {
@@ -47,11 +67,16 @@ public final class TeleportSickness {
         }
         boolean nausea = Config.SICKNESS_NAUSEA.get();
         for (var e : teleported) {
-            if (e instanceof LivingEntity living && living.isAlive()) {
+            if (e == null || !e.isAlive()) {
+                continue;
+            }
+            if (e instanceof LivingEntity living) {
                 living.addEffect(new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, duration));
                 if (nausea) {
                     living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, duration));
                 }
+            } else {
+                e.getPersistentData().putLong(SICK_UNTIL, e.level().getGameTime() + duration);
             }
         }
     }

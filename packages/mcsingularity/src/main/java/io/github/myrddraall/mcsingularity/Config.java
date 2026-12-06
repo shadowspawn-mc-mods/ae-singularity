@@ -45,7 +45,7 @@ public final class Config {
             .comment("Internal AE buffer of a pad")
             .defineInRange("internalBuffer", 50000, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SICKNESS_DURATION = B
-            .comment("Teleportation sickness length in ticks. A sick mob or player cannot be teleported",
+            .comment("Teleportation sickness length in ticks. A sick entity (mob, player, item, minecart...) cannot be teleported",
                     "until it wears off. 0 turns sickness off.")
             .defineInRange("sicknessDuration", 100, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.BooleanValue SICKNESS_NAUSEA = B
