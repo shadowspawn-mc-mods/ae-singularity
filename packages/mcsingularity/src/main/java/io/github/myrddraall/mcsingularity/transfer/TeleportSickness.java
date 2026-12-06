@@ -80,6 +80,13 @@ public final class TeleportSickness {
                     var current = living.getEffect(MobEffects.CONFUSION);
                     amplifier = current == null ? 0 : Math.min(current.getAmplifier() + 1, maxAmplifier);
                     living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, nauseaTicks, amplifier));
+                    // Slowness I from the configured level, one more per level above it.
+                    int slowFrom = Config.SICKNESS_SLOWNESS_LEVEL.get();
+                    int level = amplifier + 1;
+                    if (slowFrom > 0 && level >= slowFrom) {
+                        living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, nauseaTicks,
+                                level - slowFrom));
+                    }
                 }
                 // Same level as the nausea, so the sickness icon shows how far it has stacked.
                 living.addEffect(new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, duration, amplifier));

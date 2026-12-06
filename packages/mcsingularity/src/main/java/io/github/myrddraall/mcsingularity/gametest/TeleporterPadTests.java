@@ -132,6 +132,29 @@ public final class TeleporterPadTests {
         helper.succeed();
     }
 
+    /** Slowness starts at nausea level III (Slowness I) and is absent below it. */
+    @GameTest(template = EMPTY, timeoutTicks = 500)
+    public static void slownessFromLevelThree(GameTestHelper helper) {
+        buildNetwork(helper);
+        placePad(helper, 2, 18L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 8, 18L, AEItems.CELL_COMPONENT_1K);
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+
+        helper.onEachTick(() -> {
+            var nausea = pig.getEffect(MobEffects.CONFUSION);
+            if (nausea != null && nausea.getAmplifier() < 2) {
+                helper.assertFalse(pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),
+                        "slowness at nausea level " + (nausea.getAmplifier() + 1));
+            }
+        });
+        helper.succeedWhen(() -> {
+            var nausea = pig.getEffect(MobEffects.CONFUSION);
+            helper.assertTrue(nausea != null && nausea.getAmplifier() == 2, "nausea not level III yet: " + nausea);
+            var slow = pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            helper.assertTrue(slow != null && slow.getAmplifier() == 0, "slowness at level III: " + slow);
+        });
+    }
+
     /** On a two-way link an entity goes back once the sickness and the cooldowns are over. */
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void twoWayBouncesBackAfterCooldown(GameTestHelper helper) {

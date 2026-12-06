@@ -9,6 +9,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -18,8 +19,15 @@ public final class MCSingularityClient {
     public MCSingularityClient(IEventBus modBus, ModContainer container) {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
-        NeoForge.EVENT_BUS.addListener(SicknessCameraSway::onCameraAngles);
+        NeoForge.EVENT_BUS.addListener(SicknessVisuals::onClientTick);
+        NeoForge.EVENT_BUS.addListener(SicknessVisuals::onCameraAngles);
+        NeoForge.EVENT_BUS.addListener(SicknessVisuals::onComputeFov);
+        modBus.addListener(MCSingularityClient::registerGuiLayers);
         modBus.addListener(MCSingularityClient::registerScreens);
+    }
+
+    private static void registerGuiLayers(RegisterGuiLayersEvent event) {
+        event.registerAboveAll(MCSingularity.id("sickness_flash"), SicknessVisuals::renderFlash);
     }
 
     private static void registerScreens(RegisterMenuScreensEvent event) {

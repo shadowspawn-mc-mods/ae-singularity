@@ -11,6 +11,16 @@ public final class ClientConfig {
                     "0 turns it off. Also scaled by Accessibility > Distortion Effects.")
             .defineInRange("cameraSway", 1.0, 0.0, 5.0);
 
+    public static final ModConfigSpec.DoubleValue SCREEN_WARP = B
+            .comment("Strength of the breathing FOV warp from teleportation sickness; grows with the level.",
+                    "0 turns it off. Also scaled by Accessibility > Distortion Effects.")
+            .defineInRange("screenWarp", 1.0, 0.0, 5.0);
+
+    public static final ModConfigSpec.IntValue BLINDNESS_FLASH_LEVEL = B
+            .comment("Nausea level from which teleportation sickness causes short blindness flashes (more often",
+                    "one level above). 0 turns them off. Also scaled by Accessibility > Darkness Effect.")
+            .defineInRange("blindnessFlashLevel", 4, 0, 256);
+
     public static final ModConfigSpec SPEC = B.build();
 
     private ClientConfig() {}

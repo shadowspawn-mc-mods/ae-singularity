@@ -19,6 +19,38 @@ public final class SwayMath {
         return DEGREES_AT_LEVEL_ONE * level * level * strength;
     }
 
+    /** FOV warp at level I and strength 1, as a fraction of the FOV; level n warps n squared as much. */
+    public static final double WARP_AT_LEVEL_ONE = 0.004;
+
+    /** Peak FOV warp as a fraction (0.1 = +-10%): 0.4% at level I up to 10% at level V; 0 if off. */
+    public static double warp(int level, double strength) {
+        if (level <= 0 || strength <= 0) {
+            return 0;
+        }
+        return WARP_AT_LEVEL_ONE * level * level * strength;
+    }
+
+    /** FOV multiplier at time {@code ticks}: a slow breathing zoom of +-{@code warp}. */
+    public static double fovMultiplier(double ticks, double warp) {
+        return 1 + Math.sin(ticks * 0.13) * warp;
+    }
+
+    /** Ticks a blindness flash takes to fade in and to fade out. */
+    public static final double FLASH_FADE_IN = 4, FLASH_FADE_OUT = 8;
+
+    /**
+     * Opacity (0..1) of a blindness flash {@code t} ticks after it started, lasting {@code length}
+     * ticks in all: fades in, holds, fades out. 0 before and after.
+     */
+    public static double flashAlpha(double t, double length) {
+        if (t <= 0 || t >= length) {
+            return 0;
+        }
+        double in = Math.min(1, t / FLASH_FADE_IN);
+        double out = Math.min(1, (length - t) / FLASH_FADE_OUT);
+        return Math.min(in, out);
+    }
+
     /**
      * Roll, yaw and pitch offsets at time {@code ticks} for a sway of {@code amplitude} degrees. Three
      * slow sines at unrelated rates, so the motion never quite repeats; roll is the strongest.

@@ -58,6 +58,10 @@ public final class Config {
             .comment("Teleporting while still nauseous raises the nausea level by one, up to this level.",
                     "1 = no stacking.")
             .defineInRange("sicknessNauseaMaxLevel", 5, 1, 256);
+    public static final ModConfigSpec.IntValue SICKNESS_SLOWNESS_LEVEL = B
+            .comment("Nausea level from which teleported mobs and players also get Slowness: Slowness I at this",
+                    "level, one more for each level above. Lasts as long as the nausea. 0 turns it off.")
+            .defineInRange("sicknessSlownessLevel", 3, 0, 256);
     public static final ModConfigSpec.BooleanValue SICKNESS_BLOCKS_OTHER_TELEPORTS = B
             .comment("Sickness also stops ender pearls, chorus fruit and endermen/shulkers teleporting.",
                     "Commands (/tp, /spreadplayers) always work.")

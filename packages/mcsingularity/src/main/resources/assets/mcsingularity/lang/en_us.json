@@ -41,5 +41,8 @@
   "mcsingularity.configuration.sicknessNausea": "Sickness causes nausea",
   "mcsingularity.configuration.sicknessNauseaLength": "Nausea length (x sickness length)",
   "mcsingularity.configuration.sicknessNauseaMaxLevel": "Highest nausea level from stacking",
-  "mcsingularity.configuration.cameraSway": "Sickness camera sway"
+  "mcsingularity.configuration.cameraSway": "Sickness camera sway",
+  "mcsingularity.configuration.screenWarp": "Sickness screen warp",
+  "mcsingularity.configuration.blindnessFlashLevel": "Blindness flashes from level (0 = off)",
+  "mcsingularity.configuration.sicknessSlownessLevel": "Slowness from nausea level (0 = off)"
 }

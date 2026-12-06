@@ -34,4 +34,22 @@ class SwayMathTest {
             }
         }
     }
+
+    @Test
+    void warpGrowsWithSquareOfLevel() {
+        assertEquals(0.004, SwayMath.warp(1, 1.0), 1e-12);
+        assertEquals(0.1, SwayMath.warp(5, 1.0), 1e-12);
+        assertEquals(0, SwayMath.warp(5, 0), 1e-12);
+        assertEquals(1.0, SwayMath.fovMultiplier(0, 0.1), 1e-12);
+    }
+
+    @Test
+    void flashFadesInHoldsAndFadesOut() {
+        assertEquals(0, SwayMath.flashAlpha(0, 20), 1e-12);
+        assertEquals(0.5, SwayMath.flashAlpha(2, 20), 1e-12);
+        assertEquals(1, SwayMath.flashAlpha(8, 20), 1e-12);
+        assertEquals(0.5, SwayMath.flashAlpha(16, 20), 1e-12);
+        assertEquals(0, SwayMath.flashAlpha(20, 20), 1e-12);
+        assertEquals(0, SwayMath.flashAlpha(25, 20), 1e-12);
+    }
 }
