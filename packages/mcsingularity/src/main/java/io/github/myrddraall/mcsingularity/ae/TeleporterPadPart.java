@@ -1,7 +1,10 @@
 package io.github.myrddraall.mcsingularity.ae;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -44,6 +47,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -77,6 +81,10 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private int cooldownMax = 1;
     @Nullable
     private TeleporterPadPart partner;
+    /** Entities that teleported onto this pad and have not stepped off yet; they are not sent back. */
+    private final Set<UUID> arrivals = new HashSet<>();
+    @Nullable
+    private Box arrivalArea;
 
     public TeleporterPadPart(IPartItem<?> partItem) {
         super(partItem);
@@ -197,6 +205,40 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         var values = ReceiveMode.values();
         receiveMode = values[(receiveMode.ordinal() + 1) % values.length];
         getHost().markForSave();
+    }
+
+    // ---- Arrivals ------------------------------------------------------------------------------
+
+    public void markArrived(List<Entity> entities, Box landingArea) {
+        for (var e : entities) {
+            arrivals.add(e.getUUID());
+        }
+        arrivalArea = landingArea;
+    }
+
+    public boolean hasArrivals() {
+        return !arrivals.isEmpty();
+    }
+
+    /** Area in which an arrival still counts as standing on this pad. */
+    @Nullable
+    public Box getArrivalArea() {
+        return arrivalArea;
+    }
+
+    /** Forgets arrivals that are no longer among {@code stillHere}. */
+    public void retainArrivals(List<Entity> stillHere) {
+        var ids = new HashSet<UUID>();
+        stillHere.forEach(e -> ids.add(e.getUUID()));
+        arrivals.retainAll(ids);
+        if (arrivals.isEmpty()) {
+            arrivalArea = null;
+        }
+    }
+
+    /** The entities in {@code inArea} that may be sent: everything except recent arrivals. */
+    public List<Entity> departures(List<Entity> inArea) {
+        return arrivals.isEmpty() ? inArea : inArea.stream().filter(e -> !arrivals.contains(e.getUUID())).toList();
     }
 
     // ---- Cooldown and status -------------------------------------------------------------------

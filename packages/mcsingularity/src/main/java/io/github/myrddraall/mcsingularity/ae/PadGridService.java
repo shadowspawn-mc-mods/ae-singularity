@@ -8,6 +8,9 @@ import java.util.Map;
 import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+
+import com.mojang.logging.LogUtils;
 
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
@@ -19,6 +22,7 @@ import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 
 /**
  * One instance per ME grid. Tracks the teleporter pads on the grid and links the two pads that
@@ -26,6 +30,7 @@ import net.minecraft.server.level.ServerLevel;
  * grid, so pairs link across quantum rings with no extra work.
  */
 public final class PadGridService implements IGridServiceProvider {
+    private static final Logger LOG = LogUtils.getLogger();
     private final Set<TeleporterPadPart> pads = new LinkedHashSet<>();
 
     public PadGridService(IGrid grid) {
@@ -56,6 +61,7 @@ public final class PadGridService implements IGridServiceProvider {
         Map<Long, List<TeleporterPadPart>> byFrequency = new LinkedHashMap<>();
         for (var pad : pads) {
             pad.tickCooldown();
+            forgetDepartedArrivals(pad);
             if (!pad.isOnline()) {
                 pad.setStatus(PadStatus.OFFLINE);
                 continue;
@@ -77,6 +83,24 @@ public final class PadGridService implements IGridServiceProvider {
                 tickPair(group.get(0), group.get(1));
             }
         }
+    }
+
+    /** Arrivals that have walked off the pad may be sent again. */
+    private static void forgetDepartedArrivals(TeleporterPadPart pad) {
+        if (!pad.hasArrivals() || !(pad.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        var here = new ArrayList<>(EntityTransfer.scan(level, pad.getArea(pad.getRange())));
+        var landing = pad.getArrivalArea();
+        if (landing != null) {
+            here.addAll(EntityTransfer.scan(level, landing));
+        }
+        pad.retainArrivals(here);
+    }
+
+    private static void log(String what, TeleporterPadPart from, TeleporterPadPart to, List<Entity> moved) {
+        LOG.debug("Pad {} {} -> {}: {}", what, from.getBlockEntity().getBlockPos(), to.getBlockEntity().getBlockPos(),
+                moved.stream().map(Entity::getScoreboardName).toList());
     }
 
     private void tickPair(TeleporterPadPart a, TeleporterPadPart b) {
@@ -133,12 +157,15 @@ public final class PadGridService implements IGridServiceProvider {
             return;
         }
         var src = from.getArea(range);
-        var found = EntityTransfer.scan((ServerLevel) from.getLevel(), src);
+        var found = from.departures(EntityTransfer.scan((ServerLevel) from.getLevel(), src));
         if (found.isEmpty()) {
             from.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
         }
-        EntityTransfer.move(found, src, (ServerLevel) to.getLevel(), to.getArea(range));
+        var dst = to.getArea(range);
+        EntityTransfer.move(found, src, (ServerLevel) to.getLevel(), dst);
+        to.markArrived(found, dst);
+        log("send", from, to, found);
         from.pay(cost[0]);
         to.pay(cost[1]);
         from.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), from));
@@ -154,8 +181,8 @@ public final class PadGridService implements IGridServiceProvider {
         var level = (ServerLevel) a.getLevel();
         var srcA = a.getArea(a.getRange());
         var srcB = b.getArea(b.getRange());
-        var foundA = EntityTransfer.scan(level, srcA);
-        var foundB = EntityTransfer.scan(level, srcB);
+        var foundA = a.departures(EntityTransfer.scan(level, srcA));
+        var foundB = b.departures(EntityTransfer.scan(level, srcB));
         if (foundA.isEmpty() && foundB.isEmpty()) {
             int scan = Config.SCAN_COOLDOWN.get();
             a.startCooldown(scan);
@@ -163,8 +190,14 @@ public final class PadGridService implements IGridServiceProvider {
             return;
         }
         // Each side's entities land in an area the size of their own pad's range.
-        EntityTransfer.move(foundA, srcA, level, b.getArea(a.getRange()));
-        EntityTransfer.move(foundB, srcB, level, a.getArea(b.getRange()));
+        var dstB = b.getArea(a.getRange());
+        var dstA = a.getArea(b.getRange());
+        EntityTransfer.move(foundA, srcA, level, dstB);
+        EntityTransfer.move(foundB, srcB, level, dstA);
+        b.markArrived(foundA, dstB);
+        a.markArrived(foundB, dstA);
+        log("swap", a, b, foundA);
+        log("swap", b, a, foundB);
         a.pay(cost[0]);
         b.pay(cost[1]);
         a.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), a));

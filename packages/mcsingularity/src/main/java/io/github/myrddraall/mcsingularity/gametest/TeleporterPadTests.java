@@ -37,6 +37,24 @@ public final class TeleporterPadTests {
 
     private TeleporterPadTests() {}
 
+    /** On a two-way link an arrival stays put until it steps off the pad; no ping-pong. */
+    @GameTest(template = EMPTY, timeoutTicks = 300)
+    public static void twoWayDoesNotBounceArrivals(GameTestHelper helper) {
+        buildNetwork(helper);
+        placePad(helper, 2, 14L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 8, 14L, AEItems.CELL_COMPONENT_1K);
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+
+        // Checked every 10 ticks: a bounce takes about 40, so a single check can land on B by luck.
+        for (int t = 60; t <= 200; t += 10) {
+            helper.runAfterDelay(t, () -> {
+                helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
+                helper.assertEntityNotPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+            });
+        }
+        helper.runAfterDelay(201, helper::succeed);
+    }
+
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void oneWaySendsMobToReceiver(GameTestHelper helper) {
         buildNetwork(helper);
