@@ -169,6 +169,16 @@ Tracking where each singularity is breaks into three parts.
 - Placeholder model; lang
 - Done when: two pads on one cable network teleport a player and mobs in survival with correct costs
 
+Phase 1 status (branch `feature/phase-1-pad`):
+- [x] `core` rules with JUnit tests (area, transfer mapping, link modes, cost, cooldown, redstone)
+- [x] `TeleporterPadPart`: singularity / mode / energy-cell slots, 5 upgrade slots (up to 4 Acceleration and 4 Energy Cards), grid charging, NBT
+- [x] `PadGridService`: pairs by singularity frequency per grid; statuses; one-way, two-way and receive-only
+- [x] Menu and screen: placeholder layout on AE2 textures; send/receive redstone mode buttons
+- [x] GameTests: one-way, receive-only, two-way swap, missing/extra partner statuses, separate networks don't link
+- [ ] Memory Card copy of settings (1.21 uses data components; not started)
+- [ ] Hand test in the dev client: player teleport and the GUI (GameTests cover mobs only)
+- Changes from the old mod: the cooldown applies the per-card reduction once (the old formula multiplied it by range³); a one-way move on a two-way link is charged the one-way price.
+
 **Phase 2: Cross-dimension and quantum bridges**
 - Cross-dimension transfer through `Entity.changeDimension(DimensionTransition)` (the 1.21 API)
 - Passengers and riders
