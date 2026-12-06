@@ -1,15 +1,26 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import appeng.init.client.InitScreens;
 import io.github.myrddraall.mcsingularity.MCSingularity;
+import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 
 @Mod(value = MCSingularity.MODID, dist = Dist.CLIENT)
 public final class MCSingularityClient {
-    public MCSingularityClient(ModContainer container) {
+    public MCSingularityClient(IEventBus modBus, ModContainer container) {
         container.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        modBus.addListener(MCSingularityClient::registerScreens);
+    }
+
+    private static void registerScreens(RegisterMenuScreensEvent event) {
+        // AE2 resolves style paths in its own namespace: assets/ae2/screens/mcsingularity/...
+        InitScreens.register(event, TeleporterPadMenu.TYPE, TeleporterPadScreen::new,
+                "/screens/mcsingularity/teleporter_pad.json");
     }
 }

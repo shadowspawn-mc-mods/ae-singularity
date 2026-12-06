@@ -1,0 +1,33 @@
+{
+  "$schema": "../schema.json",
+  "includes": ["common/common.json", "common/player_inventory.json", "common/toolbox.json"],
+  "background": {
+    "texture": "guis/me_chest.png",
+    "srcRect": [0, 0, 176, 168]
+  },
+  "images": {
+    "mode_slot_frame": { "texture": "guis/me_chest.png", "srcRect": [79, 36, 18, 18] },
+    "energy_slot_frame": { "texture": "guis/me_chest.png", "srcRect": [79, 36, 18, 18] }
+  },
+  "slots": {
+    "MCSINGULARITY_MODE": { "left": 62, "top": 37 },
+    "MCSINGULARITY_SINGULARITY": { "left": 80, "top": 37 },
+    "MCSINGULARITY_ENERGY": { "left": 98, "top": 37 }
+  },
+  "widgets": {
+    "mode_slot_frame": { "left": 61, "top": 36 },
+    "energy_slot_frame": { "left": 97, "top": 36 },
+    "send_mode": { "left": 8, "top": 58, "width": 78, "height": 13 },
+    "receive_mode": { "left": 90, "top": 58, "width": 78, "height": 13 }
+  },
+  "text": {
+    "dialog_title": {
+      "text": { "translate": "item.mcsingularity.teleporter_pad" },
+      "position": { "left": 8, "top": 6 }
+    },
+    "status": { "position": { "left": 8, "top": 17 } },
+    "mode": { "position": { "left": 8, "top": 27 } },
+    "energy": { "position": { "right": 8, "top": 17 }, "align": "RIGHT" },
+    "cooldown": { "position": { "right": 8, "top": 27 }, "align": "RIGHT" }
+  }
+}

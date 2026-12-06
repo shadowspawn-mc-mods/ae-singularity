@@ -4,11 +4,17 @@ import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
 
+import appeng.api.networking.GridServices;
+import appeng.api.upgrades.Upgrades;
+import appeng.core.definitions.AEItems;
+import io.github.myrddraall.mcsingularity.ae.PadGridService;
+import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 
 @Mod(MCSingularity.MODID)
 public final class MCSingularity {
@@ -17,7 +23,18 @@ public final class MCSingularity {
 
     public MCSingularity(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, Config.SPEC);
-        // Registries (items, parts, menus, attachments) get wired here in Phase 1. See PLAN.md.
+        ModRegistries.register(modBus);
+        // One PadGridService per ME grid; links singularity pairs on the same grid.
+        GridServices.register(PadGridService.class, PadGridService.class);
+        modBus.addListener(MCSingularity::commonSetup);
+    }
+
+    private static void commonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> {
+            var pad = ModRegistries.TELEPORTER_PAD.get();
+            Upgrades.add(AEItems.SPEED_CARD, pad, 4, "group.mcsingularity.teleporter_pad");
+            Upgrades.add(AEItems.ENERGY_CARD, pad, 4, "group.mcsingularity.teleporter_pad");
+        });
     }
 
     public static ResourceLocation id(String path) {

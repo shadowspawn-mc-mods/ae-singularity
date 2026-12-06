@@ -1,4 +1,32 @@
 {
   "mcsingularity.configuration.title": "MC Singularity",
-  "mcsingularity.configuration.teleporter": "Teleporter"
+  "mcsingularity.configuration.teleporter": "Teleporter",
+  "itemGroup.mcsingularity": "MC Singularity",
+  "item.mcsingularity.teleporter_pad": "Quantum Teleporter Pad",
+  "group.mcsingularity.teleporter_pad": "Quantum Teleporter Pad",
+
+  "gui.mcsingularity.status.offline": "Offline",
+  "gui.mcsingularity.status.no_singularity": "No singularity",
+  "gui.mcsingularity.status.partner_missing": "Partner not on network",
+  "gui.mcsingularity.status.error_full": "Pair used by 3+ pads",
+  "gui.mcsingularity.status.no_link_mode": "Both pads receive-only",
+  "gui.mcsingularity.status.different_dimension": "Cross-dimension: not yet",
+  "gui.mcsingularity.status.linked": "Linked",
+
+  "gui.mcsingularity.mode.receive_only": "Receive only",
+  "gui.mcsingularity.mode.entity": "Entity %sx%sx%s",
+  "gui.mcsingularity.mode.spatial": "Spatial %sx%sx%s",
+
+  "gui.mcsingularity.send.ignore": "Send: always",
+  "gui.mcsingularity.send.high_signal": "Send: on signal",
+  "gui.mcsingularity.send.low_signal": "Send: no signal",
+  "gui.mcsingularity.send.pulse": "Send: on pulse",
+  "gui.mcsingularity.receive.ignore": "Receive: always",
+  "gui.mcsingularity.receive.high_signal": "Recv: on signal",
+  "gui.mcsingularity.receive.low_signal": "Recv: no signal",
+
+  "gui.mcsingularity.energy": "%s / %s AE",
+  "gui.mcsingularity.energy.infinite": "Infinite AE",
+  "gui.mcsingularity.cooldown": "Cooldown %ss",
+  "gui.mcsingularity.ready": "Ready"
 }
