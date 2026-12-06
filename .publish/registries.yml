@@ -1,0 +1,4 @@
+# Registries used when publishing release artifacts.
+# The mod jar is a GitHub Release attachment, so no external registry is needed yet.
+# See registries.example.yml for npm / nuget / docker entries.
+registries: {}

@@ -4,11 +4,26 @@ An Applied Energistics 2 addon for **NeoForge 1.21.1**. Teleporter pads linked b
 
 Work in progress. See [PLAN.md](PLAN.md).
 
+## Layout
+
+A pnpm workspace on [cpdevtools/git-flow](https://github.com/cpdevtools/git-flow/wiki). The mod is a Gradle project in [packages/mcsingularity](packages/mcsingularity).
+
 ## Building
 
 ```
-./gradlew build        # jar in build/libs
-./gradlew runClient    # dev client with AE2
+pnpm install                       # git-flow tooling
+cd packages/mcsingularity
+./gradlew build                    # jar in build/libs
+./gradlew runClient                # dev client with AE2
 ```
 
 Requires JDK 21. Gradle downloads a toolchain if one is missing.
+
+## Releasing
+
+Releases follow the git-flow model:
+
+- Versions live in `.publish/versions.yml` (`0.0.0-MAIN`). Change them with `pnpm gitflow version`.
+- Every push refreshes a draft PR from `<branch>` into `release/<branch>`.
+- Merging that PR builds the jar and publishes a GitHub Release with it attached.
+- Branches whose name contains `/` (for example `feature/x`) only ever publish pre-releases.

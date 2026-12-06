@@ -147,6 +147,7 @@ Tracking where each singularity is breaks into three parts.
 ## Phases
 
 **Phase 0: Scaffold** ✅
+- pnpm workspace on cpdevtools/git-flow; the mod is in `packages/mcsingularity`
 - NeoForge 1.21.1 MDK with ModDevGradle and Java 21
 - AE2 19.2.20 dependency, mod metadata, server config
 - Builds with `./gradlew build`
@@ -192,7 +193,6 @@ Tracking where each singularity is breaks into three parts.
 **Phase 5: Spatial mode and polish**
 - Spatial swap (the old stub). Investigate reusing AE2 spatial internals; may be cut.
 - Recipes, models and textures, datagen, Jade tooltip, JEI info, Ponder (if Create is present)
-- CI release workflow
 
 ## Open questions
 
@@ -203,6 +203,8 @@ Tracking where each singularity is breaks into three parts.
 
 ## Dev notes
 
-- Build: `./gradlew build`. Run: `./gradlew runClient`. GameTests: `./gradlew runGameTestServer`.
+- Layout: a pnpm workspace on cpdevtools/git-flow. The mod is in `packages/mcsingularity` (Gradle).
+- Build: `./gradlew build`. Run: `./gradlew runClient`. GameTests: `./gradlew runGameTestServer`. Run all of these from `packages/mcsingularity`.
+- CI runs `github.actions.build` and `github.actions.test`, which call Gradle with `-Pmod_version=$PROJECT_VERSION`. Put JUnit tests where `./gradlew test` picks them up.
 - AE2 comes from `https://maven.neoforged.net/releases` (`org.appliedenergistics:appliedenergistics2`).
 - Reference clone of the old project, for reading only; never copy its build setup.
