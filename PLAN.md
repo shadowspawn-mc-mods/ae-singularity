@@ -8,7 +8,7 @@ The old code is used as a reference for what the pad does, not for how it is bui
 
 1. **Teleporter pad, keyed by an entangled singularity.** Each pad holds one of an AE2 Quantum Entangled Singularity pair. The two pads holding the same pair (same `freq`) are linked. It sends entities from one pad's area to another pad. Area size, energy and cooldown work as they did in mc-ae-quantum.
 2. **Same-network requirement.** An entangled pair only works while both pads are on the **same ME grid**. That includes grids joined by **Quantum Network Bridges**, which AE2 merges into one `IGrid`.
-3. **Singularity location tracking.** The mod keeps track of where each singularity of a pair is: which pad, and that pad's world-space pose (position and rotation). Teleports still line up when Create contraptions or Create Aeronautics (Sable) move the pad, including across rotation.
+3. **Singularity location tracking.** The mod keeps track of where each singularity of a pair is: which pad, and that pad's world-space position. Teleports still line up when Create contraptions or Create Aeronautics (Sable) move the pad. **Nothing is ever rotated:** not entities, not blocks.
 
 ## Platform decision
 
@@ -67,9 +67,9 @@ Problems in the old code to avoid:
 io.github.myrddraall.mcsingularity
 ├── core/                  # no MC-loader/AE2 imports
 │   ├── Frequency          # entangled singularity freq (long), the link key
-│   ├── Pose               # origin (Vec3d) + rotation (quaternion) + dimension key string
+│   ├── Pose               # world-space origin (Vec3d) + dimension key string; no rotation
 │   ├── PadArea            # local-space box from range + face; contains(localPoint)
-│   ├── TransferMath       # src pose/area -> dst pose/area mapping (position, yaw/pitch, velocity)
+│   ├── TransferMath       # src area -> dst area position mapping (proportional, axis-aligned)
 │   ├── LinkRules          # link-mode resolution, cost, cooldown math (ported, tested)
 │   └── EnergyBuffer
 ├── ae/                    # AE2 integration
@@ -116,14 +116,15 @@ Tracking where each singularity is breaks into three parts.
 **b) World-space pose.**
 - `PoseResolver.resolve(level, blockPos, face)` returns the pad's actual pose:
   - **Vanilla:** identity transform; the pose is the block position plus the face direction.
-  - **Sable / Aeronautics:** blocks live in "plot" chunks about 20M blocks away, in the same level. The resolver detects plot positions and applies the sub-level transform (plot to world position, plus rotation).
+  - **Sable / Aeronautics:** blocks live in "plot" chunks about 20M blocks away, in the same level. The resolver detects plot positions and applies the sub-level transform to get the **world position** of the pad and its area. This is the only place the ship's transform is used: Sable needs it to answer "where is this pad right now". It is never used to turn entities or blocks.
 - The resolver is queried at teleport time, never cached across ticks, because ships move.
 - The Waystones Sable addon is the reference for doing this.
 
-**c) Transfer with rotation.**
-- Scan: convert candidate entities into the source pad's **local frame** with the inverse pose, then test against the local `PadArea`. This works on tilted or rotated ships.
-- Destination: map the local offset through the destination pose. Rotate yaw/pitch by the difference in orientation between the two pads. Optionally carry over the ship's velocity (later).
-- Scan entities in world space only, around the resolved world box, because entities standing on a ship are in world coordinates.
+**c) Transfer: position only, no rotation.**
+- Same mapping as the old mod. The source area and destination area are axis-aligned boxes at the pads' resolved world positions. An entity's offset in the source box maps proportionally into the destination box.
+- **No rotation anywhere.** Entities keep their own yaw and pitch; neither the pad faces nor the ship's orientation changes them.
+- Scan entities in world space around the resolved world box, because entities standing on a ship are in world coordinates.
+- Open point for Phase 3: on a tilted or turned ship, the pad's area is no longer an axis-aligned box in world space. Test whether an axis-aligned box around the pad's world position is good enough. Only if it is not, test membership in the ship's own frame. That is a test for *which* entities are in range, never a rotation of what gets moved.
 
 **Create contraptions (non-Sable).**
 - While assembled, the block entity does not exist, so the pad has no grid node and goes offline.
@@ -175,13 +176,13 @@ Tracking where each singularity is breaks into three parts.
 - Done when: Overworld↔Nether teleport works through a quantum ring pair
 
 **Phase 3: Pose tracking and Sable / Aeronautics**
-- `PoseResolver` SPI; rotation-aware `TransferMath` (quaternions); local-frame scanning
+- `PoseResolver` SPI; world-position `TransferMath` (no rotation)
 - Optional `compat/sable`:
   - `compileOnly` dependency
   - the mod loads it only if Sable is present (`ModList.isLoaded`)
 - Area-of-effect preview rendered in world space (follows the ship)
 - Done when:
-  - ship pad ↔ ground pad (QNB on ship) lands players correctly while the ship is rotated and moving
+  - ship pad ↔ ground pad (QNB on ship) lands players in the right place, facing the way they were already facing, while the ship is turned and moving
   - the reverse direction works too
 
 **Phase 4: Create contraption resilience**
@@ -192,7 +193,7 @@ Tracking where each singularity is breaks into three parts.
 
 **Phase 5: Spatial mode (v1 scope)**
 - When both pads hold spatial components, their cube areas swap **blocks, block entities and entities**. Cost and cooldown follow `spatialSwapCost` / `spatialCooldown`, using the smaller range of the two pads, as the old code did.
-- Blocks are swapped in each side's **own block space**: plot coordinates on a Sable ship, world coordinates otherwise. Block states are rotated by the 90° difference between the two pad faces (`BlockState.rotate`/`mirror`). Entities go through the pose-aware transfer from Phase 3.
+- Blocks are swapped in each side's **own block space**: plot coordinates on a Sable ship, world coordinates otherwise. **Blocks are never rotated or mirrored.** They keep their exact state and NBT, so multiparts such as AE2 cable buses stay intact. Entities go through the same position-only transfer as Phase 3.
 - Block entities move with their NBT. Respect AE2's spatial blacklist tag, plus our own `mcsingularity:spatial_immovable` tag. Never move bedrock or blocks that can't be broken.
 - Study AE2's spatial IO and storage-cell code for how it moves regions safely (neighbour updates, lighting, ticking, chunk loading). Reuse its approach, not its internals.
 - Done when: a 3×3×3 spatial swap between ground and a rotated Aeronautics ship moves blocks, a chest with its contents, and a player intact
