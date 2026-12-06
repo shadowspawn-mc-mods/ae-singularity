@@ -20,7 +20,11 @@ class RedstoneModeButton extends IconButton {
 
     @Override
     protected Icon getIcon() {
-        return switch (mode.get().name()) {
+        var value = mode.get();
+        if (value == null) {
+            return Icon.REDSTONE_IGNORE;
+        }
+        return switch (value.name()) {
             case "HIGH_SIGNAL" -> Icon.REDSTONE_HIGH;
             case "LOW_SIGNAL" -> Icon.REDSTONE_LOW;
             case "PULSE" -> Icon.REDSTONE_PULSE;
@@ -30,7 +34,12 @@ class RedstoneModeButton extends IconButton {
 
     @Override
     public List<Component> getTooltipMessage() {
-        String key = langPrefix + "." + mode.get().name().toLowerCase(java.util.Locale.ROOT);
-        return List.of(Component.translatable(langPrefix + ".title"), Component.translatable(key));
+        var value = mode.get();
+        var title = Component.translatable(langPrefix + ".title");
+        if (value == null) {
+            return List.of(title);
+        }
+        String key = langPrefix + "." + value.name().toLowerCase(java.util.Locale.ROOT);
+        return List.of(title, Component.translatable(key));
     }
 }

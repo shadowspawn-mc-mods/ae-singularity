@@ -116,6 +116,9 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     }
 
     private static Component modeText(PadMode mode, int range) {
+        if (mode == null) {
+            return Component.empty();
+        }
         return Component.translatable("gui.mcsingularity.mode." + lower(mode), range, range, range);
     }
 
@@ -153,6 +156,6 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     }
 
     private static String lower(Enum<?> value) {
-        return value.name().toLowerCase(Locale.ROOT);
+        return value == null ? "offline" : value.name().toLowerCase(Locale.ROOT);
     }
 }

@@ -20,6 +20,9 @@ public final class EntityTransfer {
 
     /** Root entities (not passengers) whose position is inside {@code area}. */
     public static List<Entity> scan(ServerLevel level, Box area) {
+        if (level == null || area == null) {
+            return List.of();
+        }
         var aabb = new AABB(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ());
         return level.getEntities((Entity) null, aabb, e -> e.isAlive()
                 && !e.isSpectator()
@@ -29,7 +32,13 @@ public final class EntityTransfer {
     }
 
     public static void move(List<Entity> entities, Box src, ServerLevel dstLevel, Box dst) {
+        if (entities == null || src == null || dstLevel == null || dst == null) {
+            return;
+        }
         for (var e : entities) {
+            if (e == null || !e.isAlive()) {
+                continue;
+            }
             var to = TransferMath.map(new Vec3d(e.getX(), e.getY(), e.getZ()), src, dst);
             e.teleportTo(dstLevel, to.x(), to.y(), to.z(), Set.of(), e.getYRot(), e.getXRot());
             e.resetFallDistance();

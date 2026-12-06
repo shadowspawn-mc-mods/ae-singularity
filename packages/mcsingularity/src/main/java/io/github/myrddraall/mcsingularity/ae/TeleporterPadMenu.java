@@ -83,21 +83,29 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     @GuiSync(38)
     public double partnerChargeRate;
 
-    /** Copies of the partner's mode component and energy cell, for display only. */
-    private final AppEngInternalInventory partnerInv = new AppEngInternalInventory(2);
+    /**
+     * Copies of the partner's mode component and energy cell, for display only. Created in
+     * {@link #setupInventorySlots()}, which the base constructor calls before field initialisers run.
+     */
+    private AppEngInternalInventory partnerInv;
 
     public TeleporterPadMenu(int id, Inventory playerInventory, TeleporterPadPart host) {
         super(TYPE, id, playerInventory, host);
-        registerClientAction(ACTION_CYCLE_SEND, () -> getHost().cycleSendMode());
-        registerClientAction(ACTION_CYCLE_RECEIVE, () -> getHost().cycleReceiveMode());
+        registerClientAction(ACTION_CYCLE_SEND, this::cycleSendMode);
+        registerClientAction(ACTION_CYCLE_RECEIVE, this::cycleReceiveMode);
     }
 
     @Override
     protected void setupInventorySlots() {
         var host = getHost();
-        addSlot(slot(host.getSingularityInventory(), Icon.BACKGROUND_SINGULARITY, "singularity"), SINGULARITY);
-        addSlot(slot(host.getModeInventory(), Icon.BACKGROUND_STORAGE_COMPONENT, "mode"), MODE);
-        addSlot(slot(host.getEnergyInventory(), Icon.BACKGROUND_CHARGABLE, "energy"), ENERGY);
+        // AE2 always opens the menu with a host; empty stand-ins keep the slot layout intact if not.
+        addSlot(slot(host != null ? host.getSingularityInventory() : new AppEngInternalInventory(1),
+                Icon.BACKGROUND_SINGULARITY, "singularity"), SINGULARITY);
+        addSlot(slot(host != null ? host.getModeInventory() : new AppEngInternalInventory(1),
+                Icon.BACKGROUND_STORAGE_COMPONENT, "mode"), MODE);
+        addSlot(slot(host != null ? host.getEnergyInventory() : new AppEngInternalInventory(1),
+                Icon.BACKGROUND_CHARGABLE, "energy"), ENERGY);
+        partnerInv = new AppEngInternalInventory(2);
         addSlot(new ViewOnlySlot(partnerInv, 0), PARTNER_MODE);
         addSlot(new ViewOnlySlot(partnerInv, 1), PARTNER_ENERGY);
     }
@@ -120,8 +128,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
 
     @Override
     public void broadcastChanges() {
-        if (isServerSide()) {
-            var host = getHost();
+        var host = getHost();
+        if (isServerSide() && host != null) {
             status = host.getStatus();
             padMode = host.getPadMode();
             range = host.getRange();
@@ -156,7 +164,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public void cycleSendMode() {
         if (isClientSide()) {
             sendClientAction(ACTION_CYCLE_SEND);
-        } else {
+        } else if (getHost() != null) {
             getHost().cycleSendMode();
         }
     }
@@ -164,12 +172,18 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public void cycleReceiveMode() {
         if (isClientSide()) {
             sendClientAction(ACTION_CYCLE_RECEIVE);
-        } else {
+        } else if (getHost() != null) {
             getHost().cycleReceiveMode();
         }
     }
 
     private void mirror(int slot, ItemStack stack) {
+        if (partnerInv == null) {
+            return;
+        }
+        if (stack == null) {
+            stack = ItemStack.EMPTY;
+        }
         if (!ItemStack.matches(partnerInv.getStackInSlot(slot), stack)) {
             partnerInv.setItemDirect(slot, stack.copy());
         }

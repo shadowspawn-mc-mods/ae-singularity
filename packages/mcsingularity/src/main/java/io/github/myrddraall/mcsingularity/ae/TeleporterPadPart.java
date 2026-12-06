@@ -47,6 +47,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -143,10 +144,29 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return getUpgrades().getInstalledUpgrades(AEItems.SPEED_CARD);
     }
 
-    /** The pad's area of effect, in its own block grid (the world grid for now). */
+    /** The pad's block position, or null while it is not attached to a block. */
+    @Nullable
+    public BlockPos getPos() {
+        var be = getBlockEntity();
+        return be == null ? null : be.getBlockPos();
+    }
+
+    /** The server level the pad is in, or null on the client or while not attached to a block. */
+    @Nullable
+    public ServerLevel getServerLevel() {
+        var be = getBlockEntity();
+        return be != null && be.getLevel() instanceof ServerLevel level ? level : null;
+    }
+
+    /** The pad's area of effect, in its own block grid (the world grid for now); null if not placed. */
+    @Nullable
     public Box getArea(int range) {
-        BlockPos pos = getBlockEntity().getBlockPos();
-        return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[getSide().get3DDataValue()], range);
+        var pos = getPos();
+        var side = getSide();
+        if (pos == null || side == null) {
+            return null;
+        }
+        return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range);
     }
 
     /** Grid online, powered and has a channel. */
@@ -165,7 +185,15 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     private boolean hasRedstoneSignal() {
-        return getHost() != null && getHost().hasRedstone();
+        var host = getHost();
+        return host != null && host.hasRedstone();
+    }
+
+    private void markForSave() {
+        var host = getHost();
+        if (host != null) {
+            host.markForSave();
+        }
     }
 
     @Override
@@ -198,20 +226,22 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         var values = SendMode.values();
         sendMode = values[(sendMode.ordinal() + 1) % values.length];
         pendingPulse = false;
-        getHost().markForSave();
+        markForSave();
     }
 
     public void cycleReceiveMode() {
         var values = ReceiveMode.values();
         receiveMode = values[(receiveMode.ordinal() + 1) % values.length];
-        getHost().markForSave();
+        markForSave();
     }
 
     // ---- Arrivals ------------------------------------------------------------------------------
 
-    public void markArrived(List<Entity> entities, Box landingArea) {
+    public void markArrived(List<Entity> entities, @Nullable Box landingArea) {
         for (var e : entities) {
-            arrivals.add(e.getUUID());
+            if (e != null) {
+                arrivals.add(e.getUUID());
+            }
         }
         arrivalArea = landingArea;
     }
@@ -229,7 +259,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     /** Forgets arrivals that are no longer among {@code stillHere}. */
     public void retainArrivals(List<Entity> stillHere) {
         var ids = new HashSet<UUID>();
-        stillHere.forEach(e -> ids.add(e.getUUID()));
+        for (var e : stillHere) {
+            if (e != null) {
+                ids.add(e.getUUID());
+            }
+        }
         arrivals.retainAll(ids);
         if (arrivals.isEmpty()) {
             arrivalArea = null;
@@ -238,7 +272,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /** The entities in {@code inArea} that may be sent: everything except recent arrivals. */
     public List<Entity> departures(List<Entity> inArea) {
-        return arrivals.isEmpty() ? inArea : inArea.stream().filter(e -> !arrivals.contains(e.getUUID())).toList();
+        return arrivals.isEmpty() ? inArea
+                : inArea.stream().filter(e -> e != null && !arrivals.contains(e.getUUID())).toList();
     }
 
     // ---- Cooldown and status -------------------------------------------------------------------
@@ -277,6 +312,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     /** The pad holding the other half of the pair, while both are on this grid. */
     @Nullable
     public TeleporterPadPart getPartner() {
+        if (partner != null && partner.getBlockEntity() == null) {
+            partner = null; // removed from the world without the grid telling us yet
+        }
         return partner;
     }
 
@@ -329,7 +367,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         if (remaining > 0) {
             internalCharge = Math.max(0, internalCharge - remaining);
         }
-        getHost().markForSave();
+        markForSave();
         wakeUp();
     }
 
@@ -351,6 +389,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         getMainNode().ifPresent((grid, node) -> grid.getTickManager().wakeDevice(node));
     }
 
+
     @Override
     public TickingRequest getTickingRequest(IGridNode node) {
         return new TickingRequest(1, 20, isFull());
@@ -361,7 +400,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         if (!isOnline() || isFull()) {
             return TickRateModulation.SLEEP;
         }
-        var energy = node.getGrid().getEnergyService();
+        var grid = node.getGrid();
+        if (grid == null) {
+            return TickRateModulation.SLEEP;
+        }
+        var energy = grid.getEnergyService();
         double budget = getChargeRate() * ticksSinceLastCall;
 
         double wantInternal = Math.min(budget, internalMax() - internalCharge);
@@ -378,7 +421,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
                 ps.injectAEPower(stack, got, Actionable.MODULATE);
             }
         }
-        getHost().markForSave();
+        markForSave();
         return isFull() ? TickRateModulation.SLEEP : TickRateModulation.URGENT;
     }
 
@@ -406,7 +449,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     @Override
     public void saveChangedInventory(AppEngInternalInventory inv) {
-        getHost().markForSave();
+        markForSave();
     }
 
     @Override
@@ -503,7 +546,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             restoreSlot(modeInv, settings.modeComponent(), player);
             restoreSlot(energyInv, settings.energyCell(), player);
         }
-        getHost().markForSave();
+        markForSave();
     }
 
     private static Optional<Item> itemIn(InternalInventory inv) {

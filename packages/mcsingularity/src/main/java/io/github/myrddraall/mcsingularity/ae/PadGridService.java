@@ -38,14 +38,14 @@ public final class PadGridService implements IGridServiceProvider {
 
     @Override
     public void addNode(IGridNode node, @Nullable CompoundTag savedData) {
-        if (node.getOwner() instanceof TeleporterPadPart pad) {
+        if (node != null && node.getOwner() instanceof TeleporterPadPart pad) {
             pads.add(pad);
         }
     }
 
     @Override
     public void removeNode(IGridNode node) {
-        if (node.getOwner() instanceof TeleporterPadPart pad) {
+        if (node != null && node.getOwner() instanceof TeleporterPadPart pad) {
             pads.remove(pad);
             pad.setStatus(PadStatus.OFFLINE);
             for (var other : pads) {
@@ -61,11 +61,12 @@ public final class PadGridService implements IGridServiceProvider {
         Map<Long, List<TeleporterPadPart>> byFrequency = new LinkedHashMap<>();
         for (var pad : pads) {
             pad.tickCooldown();
-            forgetDepartedArrivals(pad);
-            if (!pad.isOnline()) {
+            // Not attached to a block (being placed or removed), or not a server pad: nothing to do.
+            if (pad.getServerLevel() == null || !pad.isOnline()) {
                 pad.setStatus(PadStatus.OFFLINE);
                 continue;
             }
+            forgetDepartedArrivals(pad);
             long freq = pad.getFrequency();
             if (freq == 0) {
                 pad.setStatus(PadStatus.NO_SINGULARITY);
@@ -87,10 +88,15 @@ public final class PadGridService implements IGridServiceProvider {
 
     /** Arrivals that have walked off the pad may be sent again. */
     private static void forgetDepartedArrivals(TeleporterPadPart pad) {
-        if (!pad.hasArrivals() || !(pad.getLevel() instanceof ServerLevel level)) {
+        var level = pad.getServerLevel();
+        if (!pad.hasArrivals() || level == null) {
             return;
         }
-        var here = new ArrayList<>(EntityTransfer.scan(level, pad.getArea(pad.getRange())));
+        var here = new ArrayList<Entity>();
+        var own = pad.getArea(pad.getRange());
+        if (own != null) {
+            here.addAll(EntityTransfer.scan(level, own));
+        }
         var landing = pad.getArrivalArea();
         if (landing != null) {
             here.addAll(EntityTransfer.scan(level, landing));
@@ -99,12 +105,16 @@ public final class PadGridService implements IGridServiceProvider {
     }
 
     private static void log(String what, TeleporterPadPart from, TeleporterPadPart to, List<Entity> moved) {
-        LOG.debug("Pad {} {} -> {}: {}", what, from.getBlockEntity().getBlockPos(), to.getBlockEntity().getBlockPos(),
-                moved.stream().map(Entity::getScoreboardName).toList());
+        if (LOG.isDebugEnabled() && !moved.isEmpty()) {
+            LOG.debug("Pad {} {} -> {}: {}", what, from.getPos(), to.getPos(),
+                    moved.stream().map(Entity::getScoreboardName).toList());
+        }
     }
 
     private void tickPair(TeleporterPadPart a, TeleporterPadPart b) {
-        if (!(a.getLevel() instanceof ServerLevel levelA) || !(b.getLevel() instanceof ServerLevel levelB)) {
+        var levelA = a.getServerLevel();
+        var levelB = b.getServerLevel();
+        if (levelA == null || levelB == null) {
             return;
         }
         a.setPartner(b);
@@ -125,15 +135,15 @@ public final class PadGridService implements IGridServiceProvider {
 
         try {
             switch (mode) {
-                case ENTITY_ONEWAY_TO_B -> trySend(a, b);
-                case ENTITY_ONEWAY_TO_A -> trySend(b, a);
+                case ENTITY_ONEWAY_TO_B -> trySend(levelA, a, b);
+                case ENTITY_ONEWAY_TO_A -> trySend(levelA, b, a);
                 case ENTITY_TWOWAY -> {
                     if (a.canSend() && b.canSend() && a.canReceive() && b.canReceive()) {
-                        trySwap(a, b);
+                        trySwap(levelA, a, b);
                     } else if (a.canSend() && b.canReceive()) {
-                        trySend(a, b);
+                        trySend(levelA, a, b);
                     } else if (b.canSend() && a.canReceive()) {
-                        trySend(b, a);
+                        trySend(levelA, b, a);
                     }
                 }
                 // Spatial swap is Phase 5. Until then a spatial pair does nothing.
@@ -146,8 +156,11 @@ public final class PadGridService implements IGridServiceProvider {
         }
     }
 
-    /** One-way: entities in {@code from}'s area go to {@code to}. Area size is the sender's range. */
-    private void trySend(TeleporterPadPart from, TeleporterPadPart to) {
+    /**
+     * One-way: entities in {@code from}'s area go to {@code to}. Area size is the sender's range.
+     * Both pads are in {@code level} (checked by {@link #tickPair}).
+     */
+    private void trySend(ServerLevel level, TeleporterPadPart from, TeleporterPadPart to) {
         if (!from.canSend() || !to.canReceive()) {
             return;
         }
@@ -157,13 +170,16 @@ public final class PadGridService implements IGridServiceProvider {
             return;
         }
         var src = from.getArea(range);
-        var found = from.departures(EntityTransfer.scan((ServerLevel) from.getLevel(), src));
+        var dst = to.getArea(range);
+        if (src == null || dst == null) {
+            return;
+        }
+        var found = from.departures(EntityTransfer.scan(level, src));
         if (found.isEmpty()) {
             from.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
         }
-        var dst = to.getArea(range);
-        EntityTransfer.move(found, src, (ServerLevel) to.getLevel(), dst);
+        EntityTransfer.move(found, src, level, dst);
         to.markArrived(found, dst);
         log("send", from, to, found);
         from.pay(cost[0]);
@@ -173,14 +189,19 @@ public final class PadGridService implements IGridServiceProvider {
     }
 
     /** Two-way: both areas are scanned first, then each side's entities go to the other. */
-    private void trySwap(TeleporterPadPart a, TeleporterPadPart b) {
+    private void trySwap(ServerLevel level, TeleporterPadPart a, TeleporterPadPart b) {
         long[] cost = costFor(a, b, LinkMode.ENTITY_TWOWAY);
         if (!a.canPay(cost[0]) || !b.canPay(cost[1])) {
             return;
         }
-        var level = (ServerLevel) a.getLevel();
+        // Each side's entities land in an area the size of their own pad's range.
         var srcA = a.getArea(a.getRange());
         var srcB = b.getArea(b.getRange());
+        var dstB = b.getArea(a.getRange());
+        var dstA = a.getArea(b.getRange());
+        if (srcA == null || srcB == null || dstA == null || dstB == null) {
+            return;
+        }
         var foundA = a.departures(EntityTransfer.scan(level, srcA));
         var foundB = b.departures(EntityTransfer.scan(level, srcB));
         if (foundA.isEmpty() && foundB.isEmpty()) {
@@ -189,9 +210,6 @@ public final class PadGridService implements IGridServiceProvider {
             b.startCooldown(scan);
             return;
         }
-        // Each side's entities land in an area the size of their own pad's range.
-        var dstB = b.getArea(a.getRange());
-        var dstA = a.getArea(b.getRange());
         EntityTransfer.move(foundA, srcA, level, dstB);
         EntityTransfer.move(foundB, srcB, level, dstA);
         b.markArrived(foundA, dstB);

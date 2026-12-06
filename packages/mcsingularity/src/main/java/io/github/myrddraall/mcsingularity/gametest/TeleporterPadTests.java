@@ -8,6 +8,7 @@ import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
 import appeng.util.SettingsFrom;
 import io.github.myrddraall.mcsingularity.MCSingularity;
+import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
@@ -36,6 +37,25 @@ public final class TeleporterPadTests {
     private static final String EMPTY = "empty";
 
     private TeleporterPadTests() {}
+
+    /** Every slot of the menu, partner slots included, can be read once the menu is built. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void menuSlotsAreReadable(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 15L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 8, 15L, AEItems.CELL_COMPONENT_4K);
+        var player = helper.makeMockPlayer(GameType.CREATIVE);
+        helper.runAfterDelay(5, () -> {
+            var menu = new TeleporterPadMenu(0, player.getInventory(), a);
+            menu.broadcastChanges();
+            for (var slot : menu.slots) {
+                slot.getItem();
+            }
+            var partnerMode = menu.getSlots(TeleporterPadMenu.PARTNER_MODE).getFirst().getItem();
+            helper.assertTrue(AEItems.CELL_COMPONENT_4K.is(partnerMode), "partner mode slot shows " + partnerMode);
+            helper.succeed();
+        });
+    }
 
     /** On a two-way link an arrival stays put until it steps off the pad; no ping-pong. */
     @GameTest(template = EMPTY, timeoutTicks = 300)
