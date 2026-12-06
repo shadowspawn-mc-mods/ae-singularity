@@ -6,9 +6,12 @@ import appeng.api.util.AEColor;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
+import appeng.util.SettingsFrom;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
+import io.github.myrddraall.mcsingularity.core.ReceiveMode;
+import io.github.myrddraall.mcsingularity.core.SendMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -16,6 +19,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -119,6 +123,50 @@ public final class TeleporterPadTests {
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
             helper.succeed();
         });
+    }
+
+    @GameTest(template = EMPTY)
+    public static void memoryCardCopiesSettingsButNeverTheSingularity(GameTestHelper helper) {
+        buildNetwork(helper);
+        var source = placePad(helper, 2, 41L, AEItems.CELL_COMPONENT_4K);
+        source.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(), false);
+        source.cycleSendMode(); // IGNORE -> HIGH_SIGNAL
+        source.cycleReceiveMode(); // IGNORE -> HIGH_SIGNAL
+        source.cycleReceiveMode(); // -> LOW_SIGNAL
+        var target = placePad(helper, 8, 42L, null);
+
+        var card = source.exportSettings(SettingsFrom.MEMORY_CARD);
+        var player = helper.makeMockPlayer(GameType.CREATIVE);
+        player.getAbilities().instabuild = true; // the mock player does not set this from its game mode
+        target.importSettings(SettingsFrom.MEMORY_CARD, card, player);
+
+        helper.assertTrue(target.getSendMode() == SendMode.HIGH_SIGNAL, "send " + target.getSendMode());
+        helper.assertTrue(target.getReceiveMode() == ReceiveMode.LOW_SIGNAL, "receive " + target.getReceiveMode());
+        helper.assertTrue(AEItems.CELL_COMPONENT_4K.is(target.getModeInventory().getStackInSlot(0)), "mode slot");
+        helper.assertTrue(AEBlocks.ENERGY_CELL.is(target.getEnergyInventory().getStackInSlot(0)), "energy slot");
+        helper.assertTrue(target.getFrequency() == 42L, "singularity changed to " + target.getFrequency());
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY)
+    public static void memoryCardInSurvivalTakesItemsFromThePlayer(GameTestHelper helper) {
+        buildNetwork(helper);
+        var source = placePad(helper, 2, 51L, AEItems.CELL_COMPONENT_4K);
+        source.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(), false);
+        var target = placePad(helper, 8, 52L, AEItems.CELL_COMPONENT_1K);
+
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.getInventory().add(AEItems.CELL_COMPONENT_4K.stack());
+        // No energy cell in the player's inventory: that slot must be left as it is.
+
+        target.importSettings(SettingsFrom.MEMORY_CARD, source.exportSettings(SettingsFrom.MEMORY_CARD), player);
+
+        helper.assertTrue(AEItems.CELL_COMPONENT_4K.is(target.getModeInventory().getStackInSlot(0)), "mode slot");
+        helper.assertTrue(target.getEnergyInventory().getStackInSlot(0).isEmpty(), "energy slot should be empty");
+        helper.assertTrue(player.getInventory().countItem(AEItems.CELL_COMPONENT_4K.asItem()) == 0, "4k not taken");
+        helper.assertTrue(player.getInventory().countItem(AEItems.CELL_COMPONENT_1K.asItem()) == 1,
+                "1k not returned");
+        helper.succeed();
     }
 
     // ---- helpers -------------------------------------------------------------------------------

@@ -4,8 +4,10 @@ import appeng.api.parts.PartModels;
 import appeng.items.parts.PartItem;
 import appeng.items.parts.PartModelsHelper;
 import io.github.myrddraall.mcsingularity.MCSingularity;
+import io.github.myrddraall.mcsingularity.ae.PadSettings;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
@@ -20,6 +22,8 @@ public final class ModRegistries {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MCSingularity.MODID);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU,
             MCSingularity.MODID);
+    private static final DeferredRegister.DataComponents COMPONENTS = DeferredRegister
+            .createDataComponents(Registries.DATA_COMPONENT_TYPE, MCSingularity.MODID);
     private static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB,
             MCSingularity.MODID);
 
@@ -28,6 +32,11 @@ public final class ModRegistries {
 
     public static final DeferredHolder<MenuType<?>, MenuType<TeleporterPadMenu>> TELEPORTER_PAD_MENU = MENUS
             .register("teleporter_pad", () -> TeleporterPadMenu.TYPE);
+
+    /** Pad settings on a Memory Card. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<PadSettings>> EXPORTED_PAD_SETTINGS = COMPONENTS
+            .registerComponentType("exported_pad_settings",
+                    b -> b.persistent(PadSettings.CODEC).networkSynchronized(PadSettings.STREAM_CODEC));
 
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> TAB = TABS.register("main",
             () -> CreativeModeTab.builder()
@@ -43,6 +52,7 @@ public final class ModRegistries {
         PartModels.registerModels(PartModelsHelper.createModels(TeleporterPadPart.class));
         ITEMS.register(modBus);
         MENUS.register(modBus);
+        COMPONENTS.register(modBus);
         TABS.register(modBus);
     }
 }

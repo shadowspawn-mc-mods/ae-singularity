@@ -1,6 +1,9 @@
 package io.github.myrddraall.mcsingularity.ae;
 
 import java.util.List;
+import java.util.Optional;
+
+import org.jetbrains.annotations.Nullable;
 
 import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
@@ -23,6 +26,7 @@ import appeng.menu.MenuOpener;
 import appeng.menu.locator.MenuLocators;
 import appeng.parts.PartModel;
 import appeng.parts.automation.UpgradeablePart;
+import appeng.util.SettingsFrom;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
@@ -35,10 +39,13 @@ import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
+import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
@@ -401,6 +408,76 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             return Enum.valueOf(type, name);
         } catch (IllegalArgumentException e) {
             return fallback;
+        }
+    }
+
+    // ---- Memory Card ---------------------------------------------------------------------------
+
+    @Override
+    public void exportSettings(SettingsFrom mode, DataComponentMap.Builder builder) {
+        super.exportSettings(mode, builder);
+        if (mode == SettingsFrom.MEMORY_CARD) {
+            builder.set(ModRegistries.EXPORTED_PAD_SETTINGS.get(), new PadSettings(sendMode, receiveMode,
+                    itemIn(modeInv), itemIn(energyInv)));
+        }
+    }
+
+    @Override
+    public void importSettings(SettingsFrom mode, DataComponentMap input, @Nullable Player player) {
+        super.importSettings(mode, input, player);
+        var settings = input.get(ModRegistries.EXPORTED_PAD_SETTINGS.get());
+        if (mode != SettingsFrom.MEMORY_CARD || settings == null) {
+            return;
+        }
+        sendMode = settings.sendMode();
+        receiveMode = settings.receiveMode();
+        pendingPulse = false;
+        if (player != null) {
+            restoreSlot(modeInv, settings.modeComponent(), player);
+            restoreSlot(energyInv, settings.energyCell(), player);
+        }
+        getHost().markForSave();
+    }
+
+    private static Optional<Item> itemIn(InternalInventory inv) {
+        var stack = inv.getStackInSlot(0);
+        return stack.isEmpty() ? Optional.empty() : Optional.of(stack.getItem());
+    }
+
+    /**
+     * Makes the slot hold {@code wanted} (or nothing), like AE2 does for upgrade cards. In creative
+     * the item is created; in survival it is taken from the player's inventory, and the item it
+     * replaces goes back to the player. If the player has no matching item, the slot is unchanged.
+     */
+    private static void restoreSlot(InternalInventory inv, Optional<Item> wanted, Player player) {
+        var current = inv.getStackInSlot(0);
+        if (wanted.isEmpty() ? current.isEmpty() : current.is(wanted.get())) {
+            return;
+        }
+        ItemStack replacement = ItemStack.EMPTY;
+        if (wanted.isPresent()) {
+            var item = wanted.get();
+            if (player.getAbilities().instabuild) {
+                replacement = new ItemStack(item);
+            } else {
+                var playerInv = player.getInventory();
+                for (int i = 0; i < playerInv.getContainerSize(); i++) {
+                    if (playerInv.getItem(i).is(item)) {
+                        replacement = playerInv.removeItem(i, 1);
+                        break;
+                    }
+                }
+                if (replacement.isEmpty()) {
+                    return;
+                }
+            }
+        }
+        var removed = inv.extractItem(0, Integer.MAX_VALUE, false);
+        if (!removed.isEmpty() && !player.getAbilities().instabuild) {
+            player.getInventory().placeItemBackInInventory(removed);
+        }
+        if (!replacement.isEmpty()) {
+            inv.insertItem(0, replacement, false);
         }
     }
 
