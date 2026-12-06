@@ -6,9 +6,9 @@ The old code is used as a reference for what the pad does, not for how it is bui
 
 ## Goals
 
-1. **Teleporter pad.** Sends entities from one pad's area to another pad. Area size, energy and cooldown work as they did in mc-ae-quantum.
-2. **Network-scoped linking.** Any two pads on the **same ME grid** can link. That includes grids joined by **Quantum Network Bridges**, which AE2 merges into one `IGrid`. Pads are no longer paired through a singularity frequency.
-3. **Moving-pad tracking.** Each pad has a stable identity and a known world-space pose (position and rotation). Teleports still line up when Create contraptions or Create Aeronautics (Sable) move the pad, including across rotation.
+1. **Teleporter pad, keyed by an entangled singularity.** Each pad holds one of an AE2 Quantum Entangled Singularity pair. The two pads holding the same pair (same `freq`) are linked. It sends entities from one pad's area to another pad. Area size, energy and cooldown work as they did in mc-ae-quantum.
+2. **Same-network requirement.** An entangled pair only works while both pads are on the **same ME grid**. That includes grids joined by **Quantum Network Bridges**, which AE2 merges into one `IGrid`.
+3. **Singularity location tracking.** The mod keeps track of where each singularity of a pair is: which pad, and that pad's world-space pose (position and rotation). Teleports still line up when Create contraptions or Create Aeronautics (Sable) move the pad, including across rotation.
 
 ## Platform decision
 
@@ -25,6 +25,7 @@ Behaviour to keep:
 
 - **Pad form.** An AE2 cable-bus part (`UpgradeablePart`) that requires a channel. Collision box is 2-14 / 4-12.
 - **Slots:**
+  - Quantum Entangled Singularity (the link key; the slot only accepts singularities that have a `freq`)
   - mode component (sets mode and range)
   - energy cell (external buffer)
   - 5 upgrade slots (Energy Card, Acceleration Card)
@@ -53,7 +54,7 @@ Behaviour to keep:
 
 Problems in the old code to avoid:
 
-- Link state lived in a static instance tied to the overworld, and frequencies were capped at 2 pads (`ERROR_FULL`).
+- Link state lived in a static instance tied to the overworld. The 2-pads-per-frequency rule itself is correct and stays: a third pad with the same `freq` (only possible through NBT copying) gets `ERROR_FULL`.
 - IDs came from `Date().getTime()*100+seed`, so they were not stable and could collide. Use `UUID`.
 - `deserializeNBT` read `cooldownMax` into `_cooldown`.
 - Custom AE2 `Setting`s were injected by reflecting into `Settings.SETTINGS`. Check for a supported path in 19.x.
@@ -65,7 +66,7 @@ Problems in the old code to avoid:
 ```
 io.github.myrddraall.mcsingularity
 ├── core/                  # no MC-loader/AE2 imports
-│   ├── PadId              # UUID wrapper
+│   ├── Frequency          # entangled singularity freq (long), the link key
 │   ├── Pose               # origin (Vec3d) + rotation (quaternion) + dimension key string
 │   ├── PadArea            # local-space box from range + face; contains(localPoint)
 │   ├── TransferMath       # src pose/area -> dst pose/area mapping (position, yaw/pitch, velocity)
@@ -76,7 +77,7 @@ io.github.myrddraall.mcsingularity
 │   ├── PadGridService     # IGridService + IGridServiceProvider, one per grid
 │   └── menu/, screen/
 ├── tracking/
-│   ├── PadRegistry        # SavedData: PadId -> last-known anchor, name, owner
+│   ├── SingularityRegistry # SavedData: freq -> both ends' last-known location
 │   ├── PoseResolver       # interface: (Level, BlockPos, Direction) -> Pose
 │   ├── VanillaPoseResolver
 │   └── compat/sable/      # optional; loaded only if Sable is present
@@ -85,28 +86,32 @@ io.github.myrddraall.mcsingularity
 └── client/
 ```
 
-### 1. Network-scoped linking (`PadGridService`)
+### 1. Linking: singularity pair + same grid (`PadGridService`)
 
-- Register it with `GridServices.register(PadGridService.class, PadGridService.class)`. AE2 creates one instance per `IGrid` and calls `addNode` and `removeNode` as parts join and leave.
-- The service holds `Map<PadId, TeleporterPadPart>` for the pads on that grid. It also runs the per-grid tick (`onServerEndTick`), replacing the old global `ServerTickEvent`.
-- When grids merge or split (including a QNB link forming or breaking), AE2 rebuilds membership. Links whose other end has left the grid show **"Destination not on network"**.
-- **Free guarantee.** A QNB link only exists while both bridge chunks are loaded. So if the destination pad is on the grid, its chunk is loaded too. No force-loading is needed in the common case.
-- **Who links to whom.** Open question 1 below. The proposed default:
-  - Each pad has a name.
-  - A sender picks a destination from the list of pads on its grid.
-  - Receivers accept from any sender.
-  - This allows many-to-one, which the old 2-per-frequency model did not.
+- **The link key is the singularity.** A pad reads `freq` from the Quantum Entangled Singularity in its singularity slot, as the old `frequencyFromSingularity` did. The two pads holding the same pair are partners.
+- **The grid is the gate.** Register `PadGridService` with `GridServices.register(PadGridService.class, PadGridService.class)`. AE2 creates one instance per `IGrid` and calls `addNode` and `removeNode` as parts join and leave.
+  - The service holds `Map<freq, pads>` for the pads on that grid. A pair is **linked** only when both of its pads are in the same service.
+  - It also runs the per-grid tick (`onServerEndTick`), replacing the old global `ServerTickEvent`.
+- **Merges and splits.** When grids merge or split (including a QNB link forming or breaking), AE2 rebuilds membership. The link drops or comes back on its own.
+- **Status shown on the pad:**
+  - `NO_SINGULARITY`
+  - `PARTNER_MISSING`: the partner is not registered anywhere
+  - `PARTNER_OFF_NETWORK`: the partner exists, from `SingularityRegistry`, but is on another grid; show its location
+  - `LINKED`
+  - `ERROR_FULL`
+- **Free guarantee.** A QNB link only exists while both bridge chunks are loaded. So if the partner pad is on the grid, its chunk is loaded too. No force-loading is needed in the common case.
 
 ### 2. Moving-pad tracking
 
-The "singularity location" problem breaks into three parts.
+Tracking where each singularity is breaks into three parts.
 
-**a) Stable identity.**
-- `PadId` is stored in the part NBT and survives these events:
+**a) Identity is the singularity.**
+- The singularity item sits in the pad's inventory, so its `freq` is saved in the part NBT. It survives these events:
   - chunk unload
   - Create assembly and disassembly (the block entity NBT is kept)
   - Sable assembly (the block entity moves into the plot)
-- **Duplicates.** Schematics, Schematicannon, creative pick-block and `/clone` can copy the NBT. On registration, if a live pad already holds the ID at a different location, the newcomer gets a new ID.
+- `SingularityRegistry` records which end of the pair (A or B) is at which location. When a pad with a known `freq` reappears somewhere new, its entry moves instead of a new one being created.
+- **Duplicates.** Schematics, Schematicannon, creative pick-block and `/clone` can copy the NBT. A third live pad with the same `freq` gets `ERROR_FULL`.
 
 **b) World-space pose.**
 - `PoseResolver.resolve(level, blockPos, face)` returns the pad's actual pose:
@@ -122,17 +127,21 @@ The "singularity location" problem breaks into three parts.
 
 **Create contraptions (non-Sable).**
 - While assembled, the block entity does not exist, so the pad has no grid node and goes offline.
-- On disassembly, the same `PadId` comes back at the new position and re-registers with its grid.
-- `PadRegistry` keeps the last-known pose, so the GUI can show "in transit" instead of losing the entry.
+- On disassembly, the same singularity comes back at the new position. The pad re-registers with its grid, and the registry entry moves.
+- `SingularityRegistry` keeps the last-known pose, so the GUI can show "in transit" instead of losing the entry.
 - Stretch: a `MovementBehaviour` that updates the pose while moving. Teleporting *to* a moving contraption is out of scope.
 
-### 3. Persistence (`PadRegistry`, SavedData)
+### 3. Singularity location tracking (`SingularityRegistry`, SavedData)
 
-- Stores `PadId → {name, last pose, dimension, owner, lastSeenTick}`.
+- Stores `freq → {end A, end B}`, where each end is `{dimension, block pos, face, last world pose, state (placed / in transit / removed), lastSeenTick}`.
+- Updated when:
+  - a singularity is inserted into or removed from a pad
+  - a pad loads or unloads
+  - a pad moves (Create disassembly, Sable plot or pose)
 - Used for:
-  - GUI names when a pad is offline
-  - duplicate-ID detection
-  - a debug command `/mcsingularity pads [near|grid|all]`
+  - showing where the partner is when it is not linked
+  - catching a third pad with the same `freq`
+  - a debug command `/mcsingularity singularities [near|all|<freq>]`
 - It is **not** the source of truth for links. The live grid membership is.
 
 ## Phases
@@ -150,7 +159,7 @@ The "singularity location" problem breaks into three parts.
   - grid charging (`IGridTickable`)
   - NBT and memory card
 - `PadGridService` registration and pad membership
-- Menu and screen: slots, energy bar, cooldown, destination list, redstone mode buttons
+- Menu and screen: singularity slot, other slots, energy bar, cooldown, link status with partner location, redstone mode buttons
 - Entity send, receive and two-way swap
 - Placeholder model; lang
 - Done when: two pads on one cable network teleport a player and mobs in survival with correct costs
@@ -175,9 +184,9 @@ The "singularity location" problem breaks into three parts.
   - the reverse direction works too
 
 **Phase 4: Create contraption resilience**
-- `PadId` survives assembly and disassembly
-- Duplicate-ID handling
-- "In transit" status from `PadRegistry`
+- Singularity registry entries follow the pad through assembly and disassembly
+- Third-pad (`ERROR_FULL`) handling
+- "In transit" status from `SingularityRegistry`
 - Done when: a pad on a Create elevator or train re-links after stopping at a new spot
 
 **Phase 5: Spatial mode and polish**
@@ -187,14 +196,10 @@ The "singularity location" problem breaks into three parts.
 
 ## Open questions
 
-1. **Linking model inside a grid.** Options:
-   - (a) A destination list in the GUI. This is the proposed default.
-   - (b) Keep an entangled-singularity frequency, but match only within the same grid.
-   - (c) Both: frequency as a "private channel" filter.
-2. **Pad form.** Keep it as a cable part like the old mod, or add a full-block pad? A full block is simpler for Sable and Create movement and allows a floor-standing visual. It could also be both.
-3. **Mod ID and package.** Currently `mcsingularity` / `io.github.myrddraall.mcsingularity`.
-4. **License.** Currently All Rights Reserved; the old project used the same.
-5. **Spatial mode.** Is it in scope for v1?
+1. **Pad form.** Keep it as a cable part like the old mod, or add a full-block pad? A full block is simpler for Sable and Create movement and allows a floor-standing visual. It could also be both.
+2. **Mod ID and package.** Currently `mcsingularity` / `io.github.myrddraall.mcsingularity`.
+3. **License.** Currently All Rights Reserved; the old project used the same.
+4. **Spatial mode.** Is it in scope for v1?
 
 ## Dev notes
 
