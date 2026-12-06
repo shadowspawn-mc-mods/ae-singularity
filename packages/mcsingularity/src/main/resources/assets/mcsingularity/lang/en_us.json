@@ -40,5 +40,6 @@
   "mcsingularity.configuration.sicknessDuration": "Teleportation sickness (ticks, 0 = off)",
   "mcsingularity.configuration.sicknessNausea": "Sickness causes nausea",
   "mcsingularity.configuration.sicknessNauseaLength": "Nausea length (x sickness length)",
-  "mcsingularity.configuration.sicknessNauseaMaxLevel": "Highest nausea level from stacking"
+  "mcsingularity.configuration.sicknessNauseaMaxLevel": "Highest nausea level from stacking",
+  "mcsingularity.configuration.cameraSway": "Sickness camera sway"
 }
