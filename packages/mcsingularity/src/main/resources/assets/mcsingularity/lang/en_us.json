@@ -4,7 +4,6 @@
   "itemGroup.mcsingularity": "MC Singularity",
   "item.mcsingularity.teleporter_pad": "Quantum Teleporter Pad",
   "group.mcsingularity.teleporter_pad": "Quantum Teleporter Pad",
-
   "gui.mcsingularity.status.offline": "Offline",
   "gui.mcsingularity.status.no_singularity": "No singularity",
   "gui.mcsingularity.status.partner_missing": "Partner not on network",
@@ -12,11 +11,9 @@
   "gui.mcsingularity.status.no_link_mode": "Both pads receive-only",
   "gui.mcsingularity.status.different_dimension": "Cross-dimension: not yet",
   "gui.mcsingularity.status.linked": "Linked",
-
   "gui.mcsingularity.mode.receive_only": "Receive only",
   "gui.mcsingularity.mode.entity": "Entity %sx%sx%s",
   "gui.mcsingularity.mode.spatial": "Spatial %sx%sx%s",
-
   "gui.mcsingularity.send.ignore": "Send: always",
   "gui.mcsingularity.send.high_signal": "Send: on signal",
   "gui.mcsingularity.send.low_signal": "Send: no signal",
@@ -24,9 +21,14 @@
   "gui.mcsingularity.receive.ignore": "Receive: always",
   "gui.mcsingularity.receive.high_signal": "Recv: on signal",
   "gui.mcsingularity.receive.low_signal": "Recv: no signal",
-
   "gui.mcsingularity.energy": "%s / %s AE",
   "gui.mcsingularity.energy.infinite": "Infinite AE",
   "gui.mcsingularity.cooldown": "Cooldown %ss",
-  "gui.mcsingularity.ready": "Ready"
+  "gui.mcsingularity.ready": "Ready",
+  "gui.mcsingularity.slot.singularity": "Quantum Entangled Singularity",
+  "gui.mcsingularity.slot.singularity.hint": "Links to the pad holding the other half of the pair on the same network",
+  "gui.mcsingularity.slot.mode": "Cell Component",
+  "gui.mcsingularity.slot.mode.hint": "Empty: receive only. 1k-256k: send entities (area 1-9). Spatial: swap space",
+  "gui.mcsingularity.slot.energy": "Energy Cell",
+  "gui.mcsingularity.slot.energy.hint": "Optional extra energy buffer for the pad"
 }

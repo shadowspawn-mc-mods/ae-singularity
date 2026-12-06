@@ -1,6 +1,10 @@
 package io.github.myrddraall.mcsingularity.ae;
 
+import java.util.List;
+
+import appeng.api.inventories.InternalInventory;
 import appeng.api.util.IConfigManager;
+import appeng.client.gui.Icon;
 import appeng.menu.SlotSemantic;
 import appeng.menu.SlotSemantics;
 import appeng.menu.guisync.GuiSync;
@@ -12,6 +16,8 @@ import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
 
@@ -55,9 +61,20 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     @Override
     protected void setupInventorySlots() {
         var host = getHost();
-        addSlot(new AppEngSlot(host.getSingularityInventory(), 0), SINGULARITY);
-        addSlot(new AppEngSlot(host.getModeInventory(), 0), MODE);
-        addSlot(new AppEngSlot(host.getEnergyInventory(), 0), ENERGY);
+        addSlot(slot(host.getSingularityInventory(), Icon.BACKGROUND_SINGULARITY, "singularity"), SINGULARITY);
+        addSlot(slot(host.getModeInventory(), Icon.BACKGROUND_STORAGE_COMPONENT, "mode"), MODE);
+        addSlot(slot(host.getEnergyInventory(), Icon.BACKGROUND_CHARGABLE, "energy"), ENERGY);
+    }
+
+    /** A single-item slot with AE2's ghost icon and a tooltip explaining what it takes. */
+    private static AppEngSlot slot(InternalInventory inv, Icon icon, String key) {
+        var slot = new AppEngSlot(inv, 0);
+        slot.setIcon(icon);
+        var tooltip = List.<Component>of(
+                Component.translatable("gui.mcsingularity.slot." + key),
+                Component.translatable("gui.mcsingularity.slot." + key + ".hint").withStyle(ChatFormatting.GRAY));
+        slot.setEmptyTooltip(() -> tooltip);
+        return slot;
     }
 
     /** The pad keeps its own redstone modes; it registers no AE2 settings for the base menu to read. */
