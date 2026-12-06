@@ -1,0 +1,203 @@
+# MC Singularity: Plan
+
+AE2 addon for **NeoForge, Minecraft 1.21.1** (AE2 19.2.x).
+A rebuild of the teleporter pad from [mc-ae-quantum](https://github.com/myrddraall/mc-ae-quantum).
+The old code is used as a reference for what the pad does, not for how it is built.
+
+## Goals
+
+1. **Teleporter pad.** Sends entities from one pad's area to another pad. Area size, energy and cooldown work as they did in mc-ae-quantum.
+2. **Network-scoped linking.** Any two pads on the **same ME grid** can link. That includes grids joined by **Quantum Network Bridges**, which AE2 merges into one `IGrid`. Pads are no longer paired through a singularity frequency.
+3. **Moving-pad tracking.** Each pad has a stable identity and a known world-space pose (position and rotation). Teleports still line up when Create contraptions or Create Aeronautics (Sable) move the pad, including across rotation.
+
+## Platform decision
+
+| | Decision | Why |
+|---|---|---|
+| Minecraft | 1.21.1 | Most common modding version. AE2 stable, Create and Aeronautics all target it. |
+| Loader | NeoForge only | AE2 has no Fabric build past 1.20.1, so a Fabric side would have no AE2 to hook into. |
+| Hedge | `core` package with no loader or AE2 imports | Unit-testable. Makes a later port cheaper if AE2 ever returns to Fabric. |
+| Java | 21 (Gradle toolchain) | Required by MC 1.21.1. |
+
+## Feature reference (from mc-ae-quantum)
+
+Behaviour to keep:
+
+- **Pad form.** An AE2 cable-bus part (`UpgradeablePart`) that requires a channel. Collision box is 2-14 / 4-12.
+- **Slots:**
+  - mode component (sets mode and range)
+  - energy cell (external buffer)
+  - 5 upgrade slots (Energy Card, Acceleration Card)
+- **Mode from the component in the mode slot:**
+  - empty: receive only
+  - 1k–256k cell component: entity send/receive, range 1/3/5/7/9 (1k gives 1)
+  - spatial components: spatial mode, range 1/3/5
+- **Area of effect.** A cube of side `range`, centred `range/2` blocks out from the pad face.
+- **Position mapping.** An entity's position is mapped proportionally from the source box to the destination box.
+- **Link modes:**
+  - `ENTITY_ONEWAY_TO_A` / `TO_B`
+  - `ENTITY_TWOWAY` (swap)
+  - `SPATIAL_TWOWAY` (stub in the old code)
+- **Energy.**
+  - The pad charges an internal buffer plus the energy cell from the grid at `chargeRate × (1 + accel cards × reduction)`.
+  - Cost is `cost × range³ × max(0, 1 − energyCards × 0.25)`.
+  - Both ends must be able to pay before anything moves.
+- **Cooldowns.** Separate scan, send, receive and spatial cooldowns. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.
+- **Redstone.** The send mode can be IGNORE, HIGH, LOW or PULSE; PULSE latches a pending pulse. The receive mode can be IGNORE, HIGH or LOW.
+- **Teleport mechanics.**
+  - Passengers are handled: the vehicle is teleported first and riders remount.
+  - Entity chunks at both ends are loaded for the duration of the transfer.
+  - Cross-dimension teleport is supported.
+- **Memory Card.** Copies settings and pulls matching items from the player's inventory.
+- Config defaults are already in `Config.java`.
+
+Problems in the old code to avoid:
+
+- Link state lived in a static instance tied to the overworld, and frequencies were capped at 2 pads (`ERROR_FULL`).
+- IDs came from `Date().getTime()*100+seed`, so they were not stable and could collide. Use `UUID`.
+- `deserializeNBT` read `cooldownMax` into `_cooldown`.
+- Custom AE2 `Setting`s were injected by reflecting into `Settings.SETTINGS`. Check for a supported path in 19.x.
+- It reached into `level.entityManager` internals without an access transformer. Use an AT or a vanilla ticket instead.
+- `TeleporterState` was a 26-field mutable object mixing sync, persistence and logic. Split it into persisted config, runtime state and a sync packet.
+
+## Architecture
+
+```
+io.github.myrddraall.mcsingularity
+├── core/                  # no MC-loader/AE2 imports
+│   ├── PadId              # UUID wrapper
+│   ├── Pose               # origin (Vec3d) + rotation (quaternion) + dimension key string
+│   ├── PadArea            # local-space box from range + face; contains(localPoint)
+│   ├── TransferMath       # src pose/area -> dst pose/area mapping (position, yaw/pitch, velocity)
+│   ├── LinkRules          # link-mode resolution, cost, cooldown math (ported, tested)
+│   └── EnergyBuffer
+├── ae/                    # AE2 integration
+│   ├── TeleporterPadPart  # the part; owns slots, settings, charging
+│   ├── PadGridService     # IGridService + IGridServiceProvider, one per grid
+│   └── menu/, screen/
+├── tracking/
+│   ├── PadRegistry        # SavedData: PadId -> last-known anchor, name, owner
+│   ├── PoseResolver       # interface: (Level, BlockPos, Direction) -> Pose
+│   ├── VanillaPoseResolver
+│   └── compat/sable/      # optional; loaded only if Sable is present
+├── transfer/
+│   └── EntityTransfer     # chunk loading, dimension change, passengers
+└── client/
+```
+
+### 1. Network-scoped linking (`PadGridService`)
+
+- Register it with `GridServices.register(PadGridService.class, PadGridService.class)`. AE2 creates one instance per `IGrid` and calls `addNode` and `removeNode` as parts join and leave.
+- The service holds `Map<PadId, TeleporterPadPart>` for the pads on that grid. It also runs the per-grid tick (`onServerEndTick`), replacing the old global `ServerTickEvent`.
+- When grids merge or split (including a QNB link forming or breaking), AE2 rebuilds membership. Links whose other end has left the grid show **"Destination not on network"**.
+- **Free guarantee.** A QNB link only exists while both bridge chunks are loaded. So if the destination pad is on the grid, its chunk is loaded too. No force-loading is needed in the common case.
+- **Who links to whom.** Open question 1 below. The proposed default:
+  - Each pad has a name.
+  - A sender picks a destination from the list of pads on its grid.
+  - Receivers accept from any sender.
+  - This allows many-to-one, which the old 2-per-frequency model did not.
+
+### 2. Moving-pad tracking
+
+The "singularity location" problem breaks into three parts.
+
+**a) Stable identity.**
+- `PadId` is stored in the part NBT and survives these events:
+  - chunk unload
+  - Create assembly and disassembly (the block entity NBT is kept)
+  - Sable assembly (the block entity moves into the plot)
+- **Duplicates.** Schematics, Schematicannon, creative pick-block and `/clone` can copy the NBT. On registration, if a live pad already holds the ID at a different location, the newcomer gets a new ID.
+
+**b) World-space pose.**
+- `PoseResolver.resolve(level, blockPos, face)` returns the pad's actual pose:
+  - **Vanilla:** identity transform; the pose is the block position plus the face direction.
+  - **Sable / Aeronautics:** blocks live in "plot" chunks about 20M blocks away, in the same level. The resolver detects plot positions and applies the sub-level transform (plot to world position, plus rotation).
+- The resolver is queried at teleport time, never cached across ticks, because ships move.
+- The Waystones Sable addon is the reference for doing this.
+
+**c) Transfer with rotation.**
+- Scan: convert candidate entities into the source pad's **local frame** with the inverse pose, then test against the local `PadArea`. This works on tilted or rotated ships.
+- Destination: map the local offset through the destination pose. Rotate yaw/pitch by the difference in orientation between the two pads. Optionally carry over the ship's velocity (later).
+- Scan entities in world space only, around the resolved world box, because entities standing on a ship are in world coordinates.
+
+**Create contraptions (non-Sable).**
+- While assembled, the block entity does not exist, so the pad has no grid node and goes offline.
+- On disassembly, the same `PadId` comes back at the new position and re-registers with its grid.
+- `PadRegistry` keeps the last-known pose, so the GUI can show "in transit" instead of losing the entry.
+- Stretch: a `MovementBehaviour` that updates the pose while moving. Teleporting *to* a moving contraption is out of scope.
+
+### 3. Persistence (`PadRegistry`, SavedData)
+
+- Stores `PadId → {name, last pose, dimension, owner, lastSeenTick}`.
+- Used for:
+  - GUI names when a pad is offline
+  - duplicate-ID detection
+  - a debug command `/mcsingularity pads [near|grid|all]`
+- It is **not** the source of truth for links. The live grid membership is.
+
+## Phases
+
+**Phase 0: Scaffold** ✅
+- NeoForge 1.21.1 MDK with ModDevGradle and Java 21
+- AE2 19.2.20 dependency, mod metadata, server config
+- Builds with `./gradlew build`
+
+**Phase 1: Pad on a single grid, same dimension, static**
+- `core`: `PadArea`, `TransferMath` (translation only), `LinkRules`, `EnergyBuffer`, with JUnit tests
+- `TeleporterPadPart`:
+  - slots and filters
+  - upgrades
+  - grid charging (`IGridTickable`)
+  - NBT and memory card
+- `PadGridService` registration and pad membership
+- Menu and screen: slots, energy bar, cooldown, destination list, redstone mode buttons
+- Entity send, receive and two-way swap
+- Placeholder model; lang
+- Done when: two pads on one cable network teleport a player and mobs in survival with correct costs
+
+**Phase 2: Cross-dimension and quantum bridges**
+- Cross-dimension transfer through `Entity.changeDimension(DimensionTransition)` (the 1.21 API)
+- Passengers and riders
+- Entity-section loading with a proper AT or ticket
+- GameTests:
+  - pads joined by a QNB pair in two dimensions
+  - breaking the bridge drops the link
+- Done when: Overworld↔Nether teleport works through a quantum ring pair
+
+**Phase 3: Pose tracking and Sable / Aeronautics**
+- `PoseResolver` SPI; rotation-aware `TransferMath` (quaternions); local-frame scanning
+- Optional `compat/sable`:
+  - `compileOnly` dependency
+  - the mod loads it only if Sable is present (`ModList.isLoaded`)
+- Area-of-effect preview rendered in world space (follows the ship)
+- Done when:
+  - ship pad ↔ ground pad (QNB on ship) lands players correctly while the ship is rotated and moving
+  - the reverse direction works too
+
+**Phase 4: Create contraption resilience**
+- `PadId` survives assembly and disassembly
+- Duplicate-ID handling
+- "In transit" status from `PadRegistry`
+- Done when: a pad on a Create elevator or train re-links after stopping at a new spot
+
+**Phase 5: Spatial mode and polish**
+- Spatial swap (the old stub). Investigate reusing AE2 spatial internals; may be cut.
+- Recipes, models and textures, datagen, Jade tooltip, JEI info, Ponder (if Create is present)
+- CI release workflow
+
+## Open questions
+
+1. **Linking model inside a grid.** Options:
+   - (a) A destination list in the GUI. This is the proposed default.
+   - (b) Keep an entangled-singularity frequency, but match only within the same grid.
+   - (c) Both: frequency as a "private channel" filter.
+2. **Pad form.** Keep it as a cable part like the old mod, or add a full-block pad? A full block is simpler for Sable and Create movement and allows a floor-standing visual. It could also be both.
+3. **Mod ID and package.** Currently `mcsingularity` / `io.github.myrddraall.mcsingularity`.
+4. **License.** Currently All Rights Reserved; the old project used the same.
+5. **Spatial mode.** Is it in scope for v1?
+
+## Dev notes
+
+- Build: `./gradlew build`. Run: `./gradlew runClient`. GameTests: `./gradlew runGameTestServer`.
+- AE2 comes from `https://maven.neoforged.net/releases` (`org.appliedenergistics:appliedenergistics2`).
+- Reference clone of the old project, for reading only; never copy its build setup.
