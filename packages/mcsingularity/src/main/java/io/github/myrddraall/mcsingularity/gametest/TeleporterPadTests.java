@@ -178,10 +178,9 @@ public final class TeleporterPadTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(reachedB.get(), "pig has not reached B yet");
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
-            // The second teleport (after the immunity) found the sickness still active: one stack, but a
-            // level takes two, so still level I.
+            // The second teleport (after the immunity) found the sickness still active: level II.
             var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
-            helper.assertTrue(sickness != null && sickness.getAmplifier() == 0, "sickness after 2 teleports: " + sickness);
+            helper.assertTrue(sickness != null && sickness.getAmplifier() == 1, "sickness after 2 teleports: " + sickness);
         });
     }
 

@@ -54,7 +54,7 @@ public final class Config {
             .defineInRange("sicknessImmunity", 100, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SICKNESS_TELEPORTS_PER_LEVEL = B
             .comment("Teleports while still sick needed to raise the sickness one level")
-            .defineInRange("sicknessTeleportsPerLevel", 2, 1, 100);
+            .defineInRange("sicknessTeleportsPerLevel", 1, 1, 100);
     public static final ModConfigSpec.IntValue SICKNESS_MAX_LEVEL = B
             .comment("Highest level stacking can reach. 1 = no stacking.")
             .defineInRange("sicknessMaxLevel", 5, 1, 256);
