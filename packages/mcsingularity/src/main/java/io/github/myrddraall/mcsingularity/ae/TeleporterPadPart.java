@@ -75,6 +75,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
     private int cooldownMax = 1;
+    @Nullable
+    private TeleporterPadPart partner;
 
     public TeleporterPadPart(IPartItem<?> partItem) {
         super(partItem);
@@ -224,6 +226,20 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     public void setStatus(PadStatus status) {
         this.status = status;
+        if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE
+                && status != PadStatus.DIFFERENT_DIMENSION) {
+            partner = null;
+        }
+    }
+
+    /** The pad holding the other half of the pair, while both are on this grid. */
+    @Nullable
+    public TeleporterPadPart getPartner() {
+        return partner;
+    }
+
+    public void setPartner(@Nullable TeleporterPadPart partner) {
+        this.partner = partner;
     }
 
     // ---- Energy --------------------------------------------------------------------------------
@@ -275,6 +291,16 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         wakeUp();
     }
 
+    /** AE drawn from the grid per tick while charging. */
+    public double getChargeRate() {
+        return LinkRules.chargeRate(Config.CHARGE_RATE.get(), getAccelerationCards(),
+                Config.COOLDOWN_REDUCTION_PER_CARD.get());
+    }
+
+    public boolean isCharging() {
+        return isOnline() && !isFull();
+    }
+
     private boolean isFull() {
         return hasCreativeCell() || (internalCharge >= internalMax() && externalCharge() >= externalMax());
     }
@@ -294,8 +320,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             return TickRateModulation.SLEEP;
         }
         var energy = node.getGrid().getEnergyService();
-        double budget = LinkRules.chargeRate(Config.CHARGE_RATE.get(), getAccelerationCards(),
-                Config.COOLDOWN_REDUCTION_PER_CARD.get()) * ticksSinceLastCall;
+        double budget = getChargeRate() * ticksSinceLastCall;
 
         double wantInternal = Math.min(budget, internalMax() - internalCharge);
         if (wantInternal > 0) {

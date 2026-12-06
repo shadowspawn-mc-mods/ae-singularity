@@ -1,45 +1,158 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import java.util.List;
+import java.util.Locale;
+
 import appeng.client.gui.implementations.UpgradeableScreen;
 import appeng.client.gui.style.ScreenStyle;
+import appeng.menu.interfaces.IProgressProvider;
+import appeng.util.Platform;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
-import net.minecraft.client.gui.components.Button;
+import io.github.myrddraall.mcsingularity.core.PadMode;
+import io.github.myrddraall.mcsingularity.core.PadStatus;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 
+/**
+ * The pad's screen, laid out like the original AE Quantum teleporter: this pad on the left, the
+ * singularity in the middle, the partner pad (view only) on the right.
+ */
 public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
-    private final Button sendButton;
-    private final Button receiveButton;
+    private final PadBar cooldownBar;
+    private final PadBar energyBar;
+    private final PadBar partnerCooldownBar;
+    private final PadBar partnerEnergyBar;
+    private final BlitterWidget[] partnerBackgrounds;
+    private final RedstoneModeButton sendButton;
 
     public TeleporterPadScreen(TeleporterPadMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
         super(menu, playerInventory, title, style);
-        sendButton = Button.builder(Component.empty(), b -> menu.cycleSendMode()).build();
-        receiveButton = Button.builder(Component.empty(), b -> menu.cycleReceiveMode()).build();
-        widgets.add("send_mode", sendButton);
-        widgets.add("receive_mode", receiveButton);
-        widgets.addBackgroundPanel("mode_slot_frame");
-        widgets.addBackgroundPanel("energy_slot_frame");
+
+        background("storage_slot_bg", "slot_bg");
+        background("energy_slot_bg", "slot_bg");
+        background("cooldown_bar_bg", "bar_bg");
+        background("energy_bar_bg", "bar_bg");
+        partnerBackgrounds = new BlitterWidget[] {
+                background("partner_storage_slot_bg", "slot_bg"),
+                background("partner_energy_slot_bg", "slot_bg"),
+                background("partner_cooldown_bar_bg", "bar_bg"),
+                background("partner_energy_bar_bg", "bar_bg"),
+        };
+
+        cooldownBar = bar("cooldown_bar", "cooldown_bar", () -> menu.cooldown, () -> menu.cooldownMax);
+        energyBar = bar("energy_bar", "energy_bar", () -> percent(menu.storedEnergy, menu.maxEnergy), () -> 100);
+        partnerCooldownBar = bar("partner_cooldown_bar", "cooldown_bar", () -> menu.partnerCooldown,
+                () -> menu.partnerCooldownMax);
+        partnerEnergyBar = bar("partner_energy_bar", "energy_bar",
+                () -> percent(menu.partnerStoredEnergy, menu.partnerMaxEnergy), () -> 100);
+
+        sendButton = addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.send", () -> menu.sendMode,
+                menu::cycleSendMode));
+        addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.receive", () -> menu.receiveMode,
+                menu::cycleReceiveMode));
+    }
+
+    private BlitterWidget background(String widgetId, String imageId) {
+        var widget = new BlitterWidget(style.getImage(imageId));
+        widgets.add(widgetId, widget);
+        return widget;
+    }
+
+    private PadBar bar(String widgetId, String imageId, IntSupplier current, IntSupplier max) {
+        var bar = new PadBar(new IProgressProvider() {
+            @Override
+            public int getCurrentProgress() {
+                return current.getAsInt();
+            }
+
+            @Override
+            public int getMaxProgress() {
+                return max.getAsInt();
+            }
+        }, style.getImage(imageId));
+        widgets.add(widgetId, bar);
+        return bar;
+    }
+
+    @FunctionalInterface
+    private interface IntSupplier {
+        int getAsInt();
     }
 
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
-        sendButton.setMessage(Component.translatable("gui.mcsingularity.send." + lower(menu.sendMode)));
-        receiveButton.setMessage(Component.translatable("gui.mcsingularity.receive." + lower(menu.receiveMode)));
 
-        setTextContent("status", Component.translatable("gui.mcsingularity.status." + lower(menu.status)));
-        setTextContent("mode", Component.translatable("gui.mcsingularity.mode." + lower(menu.padMode), menu.range,
-                menu.range, menu.range));
-        setTextContent("energy", menu.maxEnergy == Long.MAX_VALUE
-                ? Component.translatable("gui.mcsingularity.energy.infinite")
-                : Component.translatable("gui.mcsingularity.energy", menu.storedEnergy, menu.maxEnergy));
-        setTextContent("cooldown", menu.cooldown > 0
-                ? Component.translatable("gui.mcsingularity.cooldown", (menu.cooldown + 19) / 20)
-                : Component.translatable("gui.mcsingularity.ready"));
+        boolean partner = menu.hasPartner;
+        for (var bg : partnerBackgrounds) {
+            bg.visible = partner;
+        }
+        partnerCooldownBar.visible = partner;
+        partnerEnergyBar.visible = partner;
+        setSlotsHidden(TeleporterPadMenu.PARTNER_MODE, !partner);
+        setSlotsHidden(TeleporterPadMenu.PARTNER_ENERGY, !partner);
+        sendButton.setVisibility(menu.padMode != PadMode.RECEIVE_ONLY);
+
+        var freq = menu.frequency == 0 ? Component.literal("-")
+                : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
+        setTextContent("freq_this", freq);
+        setTextContent("freq_other", freq);
+        setTextHidden("freq_other", !partner);
+        setTextContent("mode_this", modeText(menu.padMode, menu.range));
+        setTextContent("mode_other", modeText(menu.partnerPadMode, menu.partnerRange));
+        setTextHidden("mode_other", !partner);
+
+        var status = Component.translatable("gui.mcsingularity.status." + lower(menu.status))
+                .withStyle(menu.status == PadStatus.LINKED ? ChatFormatting.DARK_GREEN : ChatFormatting.DARK_RED);
+        setTextContent("link_status", status);
+
+        cooldownBar.setTooltip(cooldownText(menu.cooldown));
+        partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown));
+        energyBar.setTooltip(energyText(menu.storedEnergy, menu.maxEnergy, menu.charging, menu.chargeRate));
+        partnerEnergyBar.setTooltip(energyText(menu.partnerStoredEnergy, menu.partnerMaxEnergy,
+                menu.partnerCharging, menu.partnerChargeRate));
+    }
+
+    private static Component modeText(PadMode mode, int range) {
+        return Component.translatable("gui.mcsingularity.mode." + lower(mode), range, range, range);
+    }
+
+    private static List<Component> cooldownText(int ticks) {
+        var title = Component.translatable("gui.mcsingularity.cooldown.title");
+        var value = ticks > 0
+                ? Component.translatable("gui.mcsingularity.cooldown", String.format(Locale.ROOT, "%.1f", ticks / 20.0))
+                : Component.translatable("gui.mcsingularity.ready");
+        return List.of(title, value.withStyle(ChatFormatting.GRAY));
+    }
+
+    private static List<Component> energyText(double stored, double max, boolean charging, double rate) {
+        var title = Component.translatable("gui.mcsingularity.energy.title");
+        if (max >= Double.MAX_VALUE) {
+            return List.of(title,
+                    Component.translatable("gui.mcsingularity.energy.infinite").withStyle(ChatFormatting.GRAY));
+        }
+        var amount = Component.translatable("gui.mcsingularity.energy", Platform.formatPower(stored, false),
+                Platform.formatPower(max, false)).withStyle(ChatFormatting.GRAY);
+        if (!charging) {
+            return List.of(title, amount);
+        }
+        return List.of(title, amount, Component.translatable("gui.mcsingularity.energy.rate",
+                Platform.formatPower(rate, true)).withStyle(ChatFormatting.GRAY));
+    }
+
+    private static int percent(double stored, double max) {
+        if (max <= 0) {
+            return 0;
+        }
+        if (max >= Double.MAX_VALUE) {
+            return 100;
+        }
+        return (int) Math.round(stored / max * 100);
     }
 
     private static String lower(Enum<?> value) {
-        return value.name().toLowerCase(java.util.Locale.ROOT);
+        return value.name().toLowerCase(Locale.ROOT);
     }
 }

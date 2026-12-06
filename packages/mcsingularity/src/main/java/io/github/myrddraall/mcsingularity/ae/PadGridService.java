@@ -43,6 +43,11 @@ public final class PadGridService implements IGridServiceProvider {
         if (node.getOwner() instanceof TeleporterPadPart pad) {
             pads.remove(pad);
             pad.setStatus(PadStatus.OFFLINE);
+            for (var other : pads) {
+                if (other.getPartner() == pad) {
+                    other.setPartner(null);
+                }
+            }
         }
     }
 
@@ -78,6 +83,8 @@ public final class PadGridService implements IGridServiceProvider {
         if (!(a.getLevel() instanceof ServerLevel levelA) || !(b.getLevel() instanceof ServerLevel levelB)) {
             return;
         }
+        a.setPartner(b);
+        b.setPartner(a);
         if (levelA != levelB) {
             a.setStatus(PadStatus.DIFFERENT_DIMENSION);
             b.setStatus(PadStatus.DIFFERENT_DIMENSION);

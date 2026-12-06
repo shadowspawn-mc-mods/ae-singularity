@@ -11,6 +11,7 @@ import appeng.menu.guisync.GuiSync;
 import appeng.menu.implementations.MenuTypeBuilder;
 import appeng.menu.implementations.UpgradeableMenu;
 import appeng.menu.slot.AppEngSlot;
+import appeng.util.inv.AppEngInternalInventory;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
@@ -20,11 +21,15 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
 
 public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public static final SlotSemantic SINGULARITY = SlotSemantics.register("MCSINGULARITY_SINGULARITY", false, 10);
     public static final SlotSemantic MODE = SlotSemantics.register("MCSINGULARITY_MODE", false, 9);
     public static final SlotSemantic ENERGY = SlotSemantics.register("MCSINGULARITY_ENERGY", false, 8);
+    public static final SlotSemantic PARTNER_MODE = SlotSemantics.register("MCSINGULARITY_PARTNER_MODE", false, 7);
+    public static final SlotSemantic PARTNER_ENERGY = SlotSemantics.register("MCSINGULARITY_PARTNER_ENERGY", false,
+            6);
 
     public static final MenuType<TeleporterPadMenu> TYPE = MenuTypeBuilder
             .create(TeleporterPadMenu::new, TeleporterPadPart.class)
@@ -44,13 +49,42 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     @GuiSync(14)
     public ReceiveMode receiveMode = ReceiveMode.IGNORE;
     @GuiSync(15)
-    public long storedEnergy;
+    public double storedEnergy;
     @GuiSync(16)
-    public long maxEnergy;
+    public double maxEnergy;
     @GuiSync(17)
     public int cooldown;
     @GuiSync(18)
     public int cooldownMax = 1;
+    @GuiSync(19)
+    public long frequency;
+    @GuiSync(20)
+    public boolean charging;
+    @GuiSync(21)
+    public double chargeRate;
+
+    // The partner pad, while one is paired with this pad.
+    @GuiSync(30)
+    public boolean hasPartner;
+    @GuiSync(31)
+    public PadMode partnerPadMode = PadMode.RECEIVE_ONLY;
+    @GuiSync(32)
+    public int partnerRange = 1;
+    @GuiSync(33)
+    public double partnerStoredEnergy;
+    @GuiSync(34)
+    public double partnerMaxEnergy;
+    @GuiSync(35)
+    public int partnerCooldown;
+    @GuiSync(36)
+    public int partnerCooldownMax = 1;
+    @GuiSync(37)
+    public boolean partnerCharging;
+    @GuiSync(38)
+    public double partnerChargeRate;
+
+    /** Copies of the partner's mode component and energy cell, for display only. */
+    private final AppEngInternalInventory partnerInv = new AppEngInternalInventory(2);
 
     public TeleporterPadMenu(int id, Inventory playerInventory, TeleporterPadPart host) {
         super(TYPE, id, playerInventory, host);
@@ -64,6 +98,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
         addSlot(slot(host.getSingularityInventory(), Icon.BACKGROUND_SINGULARITY, "singularity"), SINGULARITY);
         addSlot(slot(host.getModeInventory(), Icon.BACKGROUND_STORAGE_COMPONENT, "mode"), MODE);
         addSlot(slot(host.getEnergyInventory(), Icon.BACKGROUND_CHARGABLE, "energy"), ENERGY);
+        addSlot(new ViewOnlySlot(partnerInv, 0), PARTNER_MODE);
+        addSlot(new ViewOnlySlot(partnerInv, 1), PARTNER_ENERGY);
     }
 
     /** A single-item slot with AE2's ghost icon and a tooltip explaining what it takes. */
@@ -91,10 +127,28 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
             range = host.getRange();
             sendMode = host.getSendMode();
             receiveMode = host.getReceiveMode();
-            storedEnergy = clampToLong(host.getStoredEnergy());
-            maxEnergy = clampToLong(host.getMaxEnergy());
+            storedEnergy = host.getStoredEnergy();
+            maxEnergy = host.getMaxEnergy();
             cooldown = host.getCooldown();
             cooldownMax = host.getCooldownMax();
+            frequency = host.getFrequency();
+            charging = host.isCharging();
+            chargeRate = host.getChargeRate();
+
+            var partner = host.getPartner();
+            hasPartner = partner != null;
+            if (partner != null) {
+                partnerPadMode = partner.getPadMode();
+                partnerRange = partner.getRange();
+                partnerStoredEnergy = partner.getStoredEnergy();
+                partnerMaxEnergy = partner.getMaxEnergy();
+                partnerCooldown = partner.getCooldown();
+                partnerCooldownMax = partner.getCooldownMax();
+                partnerCharging = partner.isCharging();
+                partnerChargeRate = partner.getChargeRate();
+            }
+            mirror(0, partner == null ? ItemStack.EMPTY : partner.getModeInventory().getStackInSlot(0));
+            mirror(1, partner == null ? ItemStack.EMPTY : partner.getEnergyInventory().getStackInSlot(0));
         }
         super.broadcastChanges();
     }
@@ -115,7 +169,9 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
         }
     }
 
-    private static long clampToLong(double value) {
-        return value >= Long.MAX_VALUE ? Long.MAX_VALUE : (long) value;
+    private void mirror(int slot, ItemStack stack) {
+        if (!ItemStack.matches(partnerInv.getStackInSlot(slot), stack)) {
+            partnerInv.setItemDirect(slot, stack.copy());
+        }
     }
 }
