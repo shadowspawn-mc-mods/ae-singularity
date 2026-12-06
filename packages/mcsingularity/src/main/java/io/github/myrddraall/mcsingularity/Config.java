@@ -44,32 +44,30 @@ public final class Config {
     public static final ModConfigSpec.IntValue INTERNAL_BUFFER = B
             .comment("Internal AE buffer of a pad")
             .defineInRange("internalBuffer", 50000, 0, Integer.MAX_VALUE);
-    public static final ModConfigSpec.IntValue SICKNESS_DURATION = B
-            .comment("Teleportation sickness length in ticks. A sick entity (mob, player, item, minecart...) cannot be teleported",
-                    "until it wears off. 0 turns sickness off.")
-            .defineInRange("sicknessDuration", 100, 0, Integer.MAX_VALUE);
-    public static final ModConfigSpec.BooleanValue SICKNESS_NAUSEA = B
-            .comment("Also give nausea (the wobbly screen) to teleported mobs and players")
-            .define("sicknessNausea", true);
-    public static final ModConfigSpec.DoubleValue SICKNESS_NAUSEA_LENGTH = B
-            .comment("Nausea length as a multiple of the sickness length (2.0 = twice as long)")
-            .defineInRange("sicknessNauseaLength", 2.0, 0.0, 100.0);
+    public static final ModConfigSpec.IntValue SICKNESS_LENGTH = B
+            .comment("Teleportation sickness length in ticks. Each teleport sets it to the full length; the level",
+                    "drives the camera sway, screen warp, blindness flashes and slowness. 0 turns sickness off.")
+            .defineInRange("sicknessLength", 200, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.IntValue SICKNESS_IMMUNITY = B
+            .comment("Ticks at the start of the sickness during which pads (and, see below, other teleports)",
+                    "will not move the entity. Items and minecarts get the same pause. 0 = no pause.")
+            .defineInRange("sicknessImmunity", 100, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SICKNESS_TELEPORTS_PER_LEVEL = B
-            .comment("Teleports while still nauseous needed to raise the nausea one level")
+            .comment("Teleports while still sick needed to raise the sickness one level")
             .defineInRange("sicknessTeleportsPerLevel", 2, 1, 100);
-    public static final ModConfigSpec.IntValue SICKNESS_NAUSEA_MAX_LEVEL = B
-            .comment("Highest nausea level stacking can reach. 1 = no stacking.")
-            .defineInRange("sicknessNauseaMaxLevel", 5, 1, 256);
+    public static final ModConfigSpec.IntValue SICKNESS_MAX_LEVEL = B
+            .comment("Highest level stacking can reach. 1 = no stacking.")
+            .defineInRange("sicknessMaxLevel", 5, 1, 256);
     public static final ModConfigSpec.IntValue SICKNESS_SLOWNESS_LEVEL = B
-            .comment("Nausea level from which teleported mobs and players also get Slowness: Slowness I at this",
-                    "level, one more for each level above. Lasts as long as the nausea. 0 turns it off.")
+            .comment("Sickness level from which mobs and players also get Slowness: Slowness I at this level,",
+                    "one more for each level above. Lasts as long as the sickness. 0 turns it off.")
             .defineInRange("sicknessSlownessLevel", 3, 0, 256);
     public static final ModConfigSpec.BooleanValue SICKNESS_BLOCKS_OTHER_TELEPORTS = B
-            .comment("Sickness also stops ender pearls, chorus fruit and endermen/shulkers teleporting.",
+            .comment("The immunity also stops ender pearls, chorus fruit and endermen/shulkers teleporting.",
                     "Commands (/tp, /spreadplayers) always work.")
             .define("sicknessBlocksOtherTeleports", true);
     public static final ModConfigSpec.BooleanValue SICKNESS_BLOCKS_PORTALS = B
-            .comment("Sickness also stops nether and end portals")
+            .comment("The immunity also stops nether and end portals")
             .define("sicknessBlocksPortals", false);
 
     static { B.pop(); }

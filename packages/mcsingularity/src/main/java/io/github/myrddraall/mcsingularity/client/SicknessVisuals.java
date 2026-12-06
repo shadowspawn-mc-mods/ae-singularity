@@ -4,7 +4,6 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.effect.MobEffects;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
@@ -12,19 +11,16 @@ import io.github.myrddraall.mcsingularity.core.SwayMath;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 
 /**
- * What teleportation sickness looks like to the sick player, growing with the nausea level: camera
- * sway (mostly roll), a breathing FOV warp, and at the top levels short blindness flashes. Only
- * nausea that came with a teleport counts (a pufferfish's does not). Only the view changes; where
- * the player aims is unchanged.
+ * What teleportation sickness looks like to the sick player, growing with its level: camera sway
+ * (mostly roll), a breathing FOV warp, and at the top levels short blindness flashes. Only the view
+ * changes; where the player aims is unchanged.
  */
 public final class SicknessVisuals {
     /** Seconds to ease to a new strength, so effects fade in, out and between levels. */
     private static final double EASE_SECONDS = 3.0;
     private static final RandomSource RANDOM = RandomSource.create();
 
-    /** The current nausea came with teleportation sickness. */
-    private static boolean fromTeleport;
-    /** Nausea level (1 = I) while it counts, else 0. Updated each client tick. */
+    /** Sickness level (1 = I) while it counts, else 0. Updated each client tick. */
     private static int level;
     /** Eased 0..1 factor applied to sway and warp. */
     private static double ease;
@@ -40,13 +36,8 @@ public final class SicknessVisuals {
     public static void onClientTick(ClientTickEvent.Post event) {
         tick++;
         var player = Minecraft.getInstance().player;
-        var nausea = player == null ? null : player.getEffect(MobEffects.CONFUSION);
-        if (nausea == null) {
-            fromTeleport = false;
-        } else if (player.hasEffect(ModRegistries.TELEPORT_SICKNESS)) {
-            fromTeleport = true;
-        }
-        level = fromTeleport && nausea != null ? nausea.getAmplifier() + 1 : 0;
+        var sickness = player == null ? null : player.getEffect(ModRegistries.TELEPORT_SICKNESS);
+        level = sickness == null ? 0 : sickness.getAmplifier() + 1;
         scheduleFlashes();
     }
 

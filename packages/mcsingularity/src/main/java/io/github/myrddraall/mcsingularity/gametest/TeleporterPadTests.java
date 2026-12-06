@@ -77,11 +77,12 @@ public final class TeleporterPadTests {
         for (int t = 50; t <= 90; t += 10) {
             helper.runAfterDelay(t, () -> {
                 helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
-                helper.assertTrue(TeleportSickness.isSick(pig), "pig is not sick");
-                var nausea = pig.getEffect(MobEffects.CONFUSION);
-                helper.assertTrue(nausea != null && nausea.getAmplifier() == 0, "first nausea: " + nausea);
-                // Twice the 100-tick sickness: well past 100 ticks still to go at tick 90.
-                helper.assertTrue(nausea.getDuration() > 100, "nausea too short: " + nausea.getDuration());
+                helper.assertTrue(TeleportSickness.isTeleportBlocked(pig), "pig is not teleport-immune");
+                var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
+                helper.assertTrue(sickness != null && sickness.getAmplifier() == 0, "first sickness: " + sickness);
+                helper.assertFalse(pig.hasEffect(MobEffects.CONFUSION), "vanilla nausea applied");
+                // 200-tick sickness, immune while more than 100 ticks are left.
+                helper.assertTrue(sickness.getDuration() > 100, "sickness too short: " + sickness.getDuration());
             });
         }
         helper.runAfterDelay(91, helper::succeed);
@@ -103,7 +104,7 @@ public final class TeleporterPadTests {
             int tick = t;
             helper.runAfterDelay(t, () -> {
                 helper.assertItemEntityPresent(Items.DIAMOND, new BlockPos(8, 2, 2), 1.0);
-                helper.assertTrue(TeleportSickness.isSick(item), "item is not sick");
+                helper.assertTrue(TeleportSickness.isTeleportBlocked(item), "item is not teleport-immune");
                 if (tick == 90) {
                     stayedOnB.set(true);
                 }
@@ -132,7 +133,7 @@ public final class TeleporterPadTests {
         helper.succeed();
     }
 
-    /** Slowness starts at nausea level III (Slowness I) and is absent below it. */
+    /** Slowness starts at sickness level III (Slowness I) and is absent below it. */
     @GameTest(template = EMPTY, timeoutTicks = 900)
     public static void slownessFromLevelThree(GameTestHelper helper) {
         buildNetwork(helper);
@@ -141,15 +142,15 @@ public final class TeleporterPadTests {
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
 
         helper.onEachTick(() -> {
-            var nausea = pig.getEffect(MobEffects.CONFUSION);
-            if (nausea != null && nausea.getAmplifier() < 2) {
+            var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
+            if (sickness != null && sickness.getAmplifier() < 2) {
                 helper.assertFalse(pig.hasEffect(MobEffects.MOVEMENT_SLOWDOWN),
-                        "slowness at nausea level " + (nausea.getAmplifier() + 1));
+                        "slowness at sickness level " + (sickness.getAmplifier() + 1));
             }
         });
         helper.succeedWhen(() -> {
-            var nausea = pig.getEffect(MobEffects.CONFUSION);
-            helper.assertTrue(nausea != null && nausea.getAmplifier() == 2, "nausea not level III yet: " + nausea);
+            var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
+            helper.assertTrue(sickness != null && sickness.getAmplifier() == 2, "sickness not level III yet: " + sickness);
             var slow = pig.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
             helper.assertTrue(slow != null && slow.getAmplifier() == 0, "slowness at level III: " + slow);
         });
@@ -172,10 +173,10 @@ public final class TeleporterPadTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(reachedB.get(), "pig has not reached B yet");
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
-            // Nausea lasts twice the sickness, so the second teleport found it active: one stack, but
-            // a level takes two, so still level I.
-            var nausea = pig.getEffect(MobEffects.CONFUSION);
-            helper.assertTrue(nausea != null && nausea.getAmplifier() == 0, "nausea after 2 teleports: " + nausea);
+            // The second teleport (after the immunity) found the sickness still active: one stack, but a
+            // level takes two, so still level I.
+            var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
+            helper.assertTrue(sickness != null && sickness.getAmplifier() == 0, "sickness after 2 teleports: " + sickness);
         });
     }
 

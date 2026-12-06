@@ -28,7 +28,7 @@ public final class EntityTransfer {
                 && !e.isSpectator()
                 && !e.isPassenger()
                 && !e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
-                && !TeleportSickness.isSick(e)
+                && !TeleportSickness.isTeleportBlocked(e)
                 && area.contains(new Vec3d(e.getX(), e.getY(), e.getZ())));
     }
 

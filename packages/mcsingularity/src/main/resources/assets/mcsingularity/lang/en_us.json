@@ -37,13 +37,12 @@
   "gui.mcsingularity.energy.rate": "Rate: %s",
   "gui.mcsingularity.cooldown.title": "Cooldown",
   "effect.mcsingularity.teleportation_sickness": "Teleportation Sickness",
-  "mcsingularity.configuration.sicknessDuration": "Teleportation sickness (ticks, 0 = off)",
-  "mcsingularity.configuration.sicknessNausea": "Sickness causes nausea",
-  "mcsingularity.configuration.sicknessNauseaLength": "Nausea length (x sickness length)",
-  "mcsingularity.configuration.sicknessNauseaMaxLevel": "Highest nausea level from stacking",
   "mcsingularity.configuration.cameraSway": "Sickness camera sway",
   "mcsingularity.configuration.screenWarp": "Sickness screen warp",
   "mcsingularity.configuration.blindnessFlashLevel": "Blindness flashes from level (0 = off)",
-  "mcsingularity.configuration.sicknessSlownessLevel": "Slowness from nausea level (0 = off)",
-  "mcsingularity.configuration.sicknessTeleportsPerLevel": "Teleports per nausea level"
+  "mcsingularity.configuration.sicknessSlownessLevel": "Slowness from sickness level (0 = off)",
+  "mcsingularity.configuration.sicknessTeleportsPerLevel": "Teleports per sickness level",
+  "mcsingularity.configuration.sicknessLength": "Teleportation sickness length (ticks, 0 = off)",
+  "mcsingularity.configuration.sicknessImmunity": "Teleport immunity at start of sickness (ticks)",
+  "mcsingularity.configuration.sicknessMaxLevel": "Highest sickness level"
 }
