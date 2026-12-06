@@ -66,15 +66,23 @@ public final class TeleportSickness {
             return;
         }
         boolean nausea = Config.SICKNESS_NAUSEA.get();
+        int nauseaTicks = (int) Math.min(Integer.MAX_VALUE,
+                Math.round(duration * Config.SICKNESS_NAUSEA_LENGTH.get()));
+        int maxAmplifier = Config.SICKNESS_NAUSEA_MAX_LEVEL.get() - 1;
         for (var e : teleported) {
             if (e == null || !e.isAlive()) {
                 continue;
             }
             if (e instanceof LivingEntity living) {
-                living.addEffect(new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, duration));
-                if (nausea) {
-                    living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, duration));
+                int amplifier = 0;
+                if (nausea && nauseaTicks > 0) {
+                    // Teleported while still nauseous: one level up.
+                    var current = living.getEffect(MobEffects.CONFUSION);
+                    amplifier = current == null ? 0 : Math.min(current.getAmplifier() + 1, maxAmplifier);
+                    living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, nauseaTicks, amplifier));
                 }
+                // Same level as the nausea, so the sickness icon shows how far it has stacked.
+                living.addEffect(new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, duration, amplifier));
             } else {
                 e.getPersistentData().putLong(SICK_UNTIL, e.level().getGameTime() + duration);
             }

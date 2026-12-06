@@ -38,5 +38,7 @@
   "gui.mcsingularity.cooldown.title": "Cooldown",
   "effect.mcsingularity.teleportation_sickness": "Teleportation Sickness",
   "mcsingularity.configuration.sicknessDuration": "Teleportation sickness (ticks, 0 = off)",
-  "mcsingularity.configuration.sicknessNausea": "Sickness causes nausea"
+  "mcsingularity.configuration.sicknessNausea": "Sickness causes nausea",
+  "mcsingularity.configuration.sicknessNauseaLength": "Nausea length (x sickness length)",
+  "mcsingularity.configuration.sicknessNauseaMaxLevel": "Highest nausea level from stacking"
 }

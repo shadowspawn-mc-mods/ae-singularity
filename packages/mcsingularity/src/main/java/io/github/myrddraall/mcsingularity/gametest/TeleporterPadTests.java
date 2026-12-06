@@ -78,7 +78,10 @@ public final class TeleporterPadTests {
             helper.runAfterDelay(t, () -> {
                 helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
                 helper.assertTrue(TeleportSickness.isSick(pig), "pig is not sick");
-                helper.assertTrue(pig.hasEffect(MobEffects.CONFUSION), "pig has no nausea");
+                var nausea = pig.getEffect(MobEffects.CONFUSION);
+                helper.assertTrue(nausea != null && nausea.getAmplifier() == 0, "first nausea: " + nausea);
+                // Twice the 100-tick sickness: well past 100 ticks still to go at tick 90.
+                helper.assertTrue(nausea.getDuration() > 100, "nausea too short: " + nausea.getDuration());
             });
         }
         helper.runAfterDelay(91, helper::succeed);
@@ -135,7 +138,7 @@ public final class TeleporterPadTests {
         buildNetwork(helper);
         placePad(helper, 2, 16L, AEItems.CELL_COMPONENT_1K);
         placePad(helper, 8, 16L, AEItems.CELL_COMPONENT_1K);
-        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
 
         var reachedB = new AtomicBoolean();
         helper.onEachTick(() -> {
@@ -146,6 +149,9 @@ public final class TeleporterPadTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(reachedB.get(), "pig has not reached B yet");
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+            // Nausea lasts twice the sickness, so the second teleport found it active: level II.
+            var nausea = pig.getEffect(MobEffects.CONFUSION);
+            helper.assertTrue(nausea != null && nausea.getAmplifier() == 1, "nausea after 2 teleports: " + nausea);
         });
     }
 

@@ -49,8 +49,15 @@ public final class Config {
                     "until it wears off. 0 turns sickness off.")
             .defineInRange("sicknessDuration", 100, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.BooleanValue SICKNESS_NAUSEA = B
-            .comment("Also give nausea (the wobbly screen) for the length of the sickness")
+            .comment("Also give nausea (the wobbly screen) to teleported mobs and players")
             .define("sicknessNausea", true);
+    public static final ModConfigSpec.DoubleValue SICKNESS_NAUSEA_LENGTH = B
+            .comment("Nausea length as a multiple of the sickness length (2.0 = twice as long)")
+            .defineInRange("sicknessNauseaLength", 2.0, 0.0, 100.0);
+    public static final ModConfigSpec.IntValue SICKNESS_NAUSEA_MAX_LEVEL = B
+            .comment("Teleporting while still nauseous raises the nausea level by one, up to this level.",
+                    "1 = no stacking.")
+            .defineInRange("sicknessNauseaMaxLevel", 5, 1, 256);
     public static final ModConfigSpec.BooleanValue SICKNESS_BLOCKS_OTHER_TELEPORTS = B
             .comment("Sickness also stops ender pearls, chorus fruit and endermen/shulkers teleporting.",
                     "Commands (/tp, /spreadplayers) always work.")
