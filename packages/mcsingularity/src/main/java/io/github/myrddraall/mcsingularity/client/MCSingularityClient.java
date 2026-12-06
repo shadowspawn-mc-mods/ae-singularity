@@ -3,6 +3,7 @@ package io.github.myrddraall.mcsingularity.client;
 import appeng.init.client.InitScreens;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
+import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.config.ModConfig;
@@ -10,6 +11,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -23,7 +25,12 @@ public final class MCSingularityClient {
         NeoForge.EVENT_BUS.addListener(SicknessVisuals::onCameraAngles);
         NeoForge.EVENT_BUS.addListener(SicknessVisuals::onComputeFov);
         modBus.addListener(MCSingularityClient::registerGuiLayers);
+        modBus.addListener(MCSingularityClient::registerClientExtensions);
         modBus.addListener(MCSingularityClient::registerScreens);
+    }
+
+    private static void registerClientExtensions(RegisterClientExtensionsEvent event) {
+        event.registerMobEffect(new SicknessIcon(), ModRegistries.TELEPORT_SICKNESS.get());
     }
 
     private static void registerGuiLayers(RegisterGuiLayersEvent event) {
