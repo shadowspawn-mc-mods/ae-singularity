@@ -243,6 +243,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
      * The pad scanned to send. If it sent something the pulse is used up: wait for the next one.
      * If not, the pulse stays armed while the signal stays on.
      */
+    /** A pulse is armed and waiting to send. */
+    public boolean hasPendingPulse() {
+        return pendingPulse;
+    }
+
     public void pulseResult(boolean sent) {
         if (!pendingPulse) {
             return;

@@ -427,10 +427,11 @@ public final class TeleporterPadTests {
                 var centre = helper.absoluteVec(new Vec3(2.5, 2.0, 2.5));
                 pig.moveTo(centre.x, centre.y, centre.z);
             });
-        });
-        helper.runAfterDelay(50, () -> {
-            helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
-            helper.succeed();
+            // Sent within a few ticks of being over the pad, not after a scan cooldown.
+            helper.runAfterDelay(13, () -> {
+                helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
+                helper.succeed();
+            });
         });
     }
 
