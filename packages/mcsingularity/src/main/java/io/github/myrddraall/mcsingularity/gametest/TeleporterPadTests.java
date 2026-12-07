@@ -13,6 +13,7 @@ import appeng.util.SettingsFrom;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
+import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
@@ -425,6 +426,46 @@ public final class TeleporterPadTests {
                 helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
                 helper.succeed();
             });
+        });
+    }
+
+    /** One pulse, one scan: an empty scan takes the scan cooldown and the pulse is used up. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void onePulseOneScan(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 68L, AEItems.CELL_COMPONENT_1K);
+        a.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < 3; i++) {
+            a.cycleSendMode(); // -> PULSE
+        }
+        placePad(helper, 8, 68L, null);
+        helper.runAfterDelay(20, () -> helper.setBlock(new BlockPos(2, 1, 3), Blocks.REDSTONE_BLOCK));
+        helper.runAfterDelay(23, () -> {
+            helper.assertTrue(a.getCooldown() > 0, "the pulse did not scan");
+            helper.assertTrue(a.getCooldownMax() == Config.SCAN_COOLDOWN.get(), "cooldown " + a.getCooldownMax());
+            helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2)); // signal still on
+        });
+        helper.runAfterDelay(90, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2)); // no second scan
+            helper.assertTrue(a.getCooldown() == 0, "scanned again: " + a.getCooldown());
+            helper.succeed();
+        });
+    }
+
+    /** Entities found but the teleport is refused (partner not receiving): only the scan cooldown. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void refusedTeleportTakesScanCooldown(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 69L, AEItems.CELL_COMPONENT_1K);
+        var b = placePad(helper, 8, 69L, null);
+        b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        b.cycleReceiveMode(); // -> HIGH_SIGNAL, and no signal
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        helper.runAfterDelay(30, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+            helper.assertTrue(a.getCooldownMax() == Config.SCAN_COOLDOWN.get(), "cooldown " + a.getCooldownMax());
+            helper.assertTrue(b.getCooldown() == 0, "b cooldown " + b.getCooldown());
+            helper.succeed();
         });
     }
 

@@ -72,8 +72,6 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private ReceiveMode receiveMode = ReceiveMode.IGNORE;
     private int cooldown;
     private boolean pendingPulse;
-    /** The pending pulse already found nothing to send: it lasts only while the signal stays on. */
-    private boolean pulseScannedEmpty;
     private boolean lastPowered;
 
     // Runtime, set by PadGridService each tick
@@ -216,21 +214,14 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /**
      * Arms a pulse-mode pad when its redstone signal turns on. Called on neighbour changes and every
-     * tick by {@link PadGridService}, so no edge is missed. The pulse stays armed until the pad
-     * sends something (see {@link #pulseResult(boolean)}), however long the cooldown takes; the
-     * signal must go off and on again to arm it once more. If a scan finds nothing, the pulse
-     * keeps scanning only while the signal stays on: a player walking onto a pressure plate
-     * presses it before they are over the pad.
+     * tick by {@link PadGridService}, so no edge is missed. One pulse gives one scan: the pulse
+     * waits out any cooldown, then the scan uses it up whatever it finds (see
+     * {@link #consumePulse()}). The signal must go off and on again to arm it once more.
      */
     public void updateRedstone() {
         boolean powered = hasRedstoneSignal();
         if (powered && !lastPowered && effectiveSendMode() == SendMode.PULSE) {
             pendingPulse = true;
-            pulseScannedEmpty = false;
-            markForSave();
-        } else if (!powered && lastPowered && pendingPulse && pulseScannedEmpty) {
-            pendingPulse = false;
-            pulseScannedEmpty = false;
             markForSave();
         }
         if (powered != lastPowered) {
@@ -239,21 +230,12 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
     }
 
-    /**
-     * The pad scanned to send. If it sent something the pulse is used up: wait for the next one.
-     * If not, the pulse stays armed while the signal stays on.
-     */
-    public void pulseResult(boolean sent) {
-        if (!pendingPulse) {
-            return;
-        }
-        if (sent) {
+    /** The pad scanned: the pulse is used up, whatever the scan found. Wait for the next one. */
+    public void consumePulse() {
+        if (pendingPulse) {
             pendingPulse = false;
-            pulseScannedEmpty = false;
-        } else {
-            pulseScannedEmpty = true;
+            markForSave();
         }
-        markForSave();
     }
 
     /** Redstone modes only apply with a Redstone Card installed; without one the pad always runs. */
@@ -513,7 +495,6 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         receiveMode = readEnum(ReceiveMode.class, data.getString("receiveMode"), ReceiveMode.IGNORE);
         cooldown = data.getInt("cooldown");
         pendingPulse = data.getBoolean("pendingPulse");
-        pulseScannedEmpty = data.getBoolean("pulseScannedEmpty");
         lastPowered = data.getBoolean("lastPowered");
     }
 
@@ -528,7 +509,6 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.putString("receiveMode", receiveMode.name());
         data.putInt("cooldown", cooldown);
         data.putBoolean("pendingPulse", pendingPulse);
-        data.putBoolean("pulseScannedEmpty", pulseScannedEmpty);
         data.putBoolean("lastPowered", lastPowered);
     }
 
