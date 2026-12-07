@@ -193,10 +193,6 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 .append(Component.literal(" " + percent + "%").withStyle(colour));
     }
 
-    /** {@code +N}: green when above 0, dark gray otherwise. */
-    private static Component bonus(int amount) {
-        return Component.literal(" + " + amount).withStyle(amount > 0 ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY);
-    }
 
     /** {@code (base parts...)}: the base in gray, each part as given. */
     private static Component equation(String base, Component... parts) {
@@ -207,55 +203,81 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return eq.append(Component.literal(")").withStyle(ChatFormatting.GRAY));
     }
 
-    /** {@code (800 AE/t × 5)}, or nothing when the rate is 0. */
+    /** {@code (800 AE/t × 5 cells)}, or nothing when 0 or 1 cell is charging. */
     private static Component streams(double total, double unit) {
-        if (total <= 0 || unit <= 0) {
+        int count = unit > 0 ? (int) Math.round(total / unit) : 0;
+        if (total <= 0 || count <= 1) {
             return Component.empty();
         }
-        int count = (int) Math.round(total / unit);
-        return equation(rate(unit), Component.literal(" \u00d7 " + count).withStyle(ChatFormatting.GRAY));
+        return equation(rate(unit), Component.literal(" \u00d7 " + cells(count)).withStyle(ChatFormatting.GRAY));
     }
 
     private static Component value(String text) {
         return Component.literal(text).withStyle(ChatFormatting.WHITE);
     }
 
+    /** {@code 1 cell} / {@code 3 cells}. */
+    private static String cells(int count) {
+        return Component.translatable(count == 1 ? "gui.mcsingularity.tt.cells.one" : "gui.mcsingularity.tt.cells",
+                count).getString();
+    }
+
+    /**
+     * {@code (base change... = N%)} with only the changes that are not 0, or nothing at all when no
+     * card changes the value.
+     */
+    private static Component percentEquation(String base, double result, double baseValue, int... changes) {
+        var parts = new ArrayList<Component>();
+        for (int change : changes) {
+            if (change != 0) {
+                parts.add(change(change, true));
+            }
+        }
+        if (parts.isEmpty()) {
+            return Component.empty();
+        }
+        parts.add(net(result, baseValue, true));
+        return equation(base, parts.toArray(Component[]::new));
+    }
+
     private static List<Component> cooldownText(int remaining, int total, PadStats s) {
         var lines = new ArrayList<Component>(4);
-        var cooldown = change(-s.cooldownPercent(), true);
         lines.add(Component.translatable("gui.mcsingularity.cooldown.title"));
         lines.add(remaining > 0 ? line("cooldown.remaining", value(seconds(remaining) + "s"), seconds(total) + "s")
                 : line("cooldown.ready", seconds(total) + "s"));
-        lines.add(line("cooldown.scan", value(seconds(s.scanCooldown()) + "s"),
-                equation(seconds(s.scanCooldownBase()) + "s", cooldown,
-                        net(s.scanCooldown(), s.scanCooldownBase(), true))));
-        lines.add(line("cooldown.send", value(seconds(s.sendCooldown()) + "s"),
-                equation(seconds(s.sendCooldownBase()) + "s", cooldown,
-                        net(s.sendCooldown(), s.sendCooldownBase(), true))));
+        lines.add(line("cooldown.scan", value(seconds(s.scanCooldown()) + "s"), percentEquation(
+                seconds(s.scanCooldownBase()) + "s", s.scanCooldown(), s.scanCooldownBase(), -s.cooldownPercent())));
+        lines.add(line("cooldown.send", value(seconds(s.sendCooldown()) + "s"), percentEquation(
+                seconds(s.sendCooldownBase()) + "s", s.sendCooldown(), s.sendCooldownBase(), -s.cooldownPercent())));
         return lines;
     }
 
     private static List<Component> energyText(PadStats s) {
-        var lines = new ArrayList<Component>(9);
+        var lines = new ArrayList<Component>(10);
         lines.add(Component.translatable("gui.mcsingularity.energy.title"));
         lines.add(s.creative() ? line("energy.creative") : line("energy.stored", value(ae(s.stored())), ae(s.max())));
-        // The buffer counts as one cell: a rate = one cell's rate x the streams. No brackets for 0.
+        // The buffer counts as one cell: a rate = one cell's rate x the cells charging.
         lines.add(line("energy.charging", value(rate(s.chargeRate())), streams(s.chargeRate(), s.unitRate())));
         lines.add(line("energy.max_rate", value(rate(s.maxRate())), streams(s.maxRate(), s.unitRate())));
         lines.add(line("energy.buffer", value(ae(s.internal())), ae(s.internalMax())));
-        var kind = Component.translatable("gui.mcsingularity.tt.cell." + s.cellKind());
-        lines.add(line("energy.cells", value(s.cells() + " / " + s.maxCells()), kind,
-                equation(String.valueOf(s.baseCells()), bonus(s.maxCells() - s.baseCells()))));
-        lines.add(line("energy.parallel", value(String.valueOf(s.parallel())),
-                s.cells() > 0 ? equation("1", bonus(Math.max(0, s.parallel() - 1))) : Component.empty()));
-        var speed = change(s.speedPercent(), true);
-        var energy = change(-s.energyPercent(), true);
-        lines.add(line("energy.scan", value(ae(s.scanCost())), equation(ae(s.scanCostBase()), speed, energy,
-                net(s.scanCost(), s.scanCostBase(), true))));
-        lines.add(line("energy.send", value(ae(s.sendCost())), equation(ae(s.sendCostBase()), speed, energy,
-                net(s.sendCost(), s.sendCostBase(), true))));
-        lines.add(line("energy.receive", value(ae(s.receiveCost())), equation(ae(s.receiveCostBase()), energy,
-                net(s.receiveCost(), s.receiveCostBase(), true))));
+
+        var kind = s.cells() > 0 ? Component.literal(" ").append(Component.translatable(
+                "gui.mcsingularity.tt.cell." + s.cellKind())) : Component.empty();
+        int extraCells = s.maxCells() - s.baseCells();
+        lines.add(line("energy.cells", value(s.cells() + " / " + cells(s.maxCells())), kind, extraCells > 0
+                ? equation(cells(s.baseCells()), Component.literal(" + " + cells(extraCells)).withStyle(ChatFormatting.GREEN))
+                : Component.empty()));
+        int extraParallel = Math.max(0, s.parallel() - 1);
+        lines.add(line("energy.parallel", value(cells(s.parallel())), extraParallel > 0
+                ? equation(cells(1), Component.literal(" + " + cells(extraParallel)).withStyle(ChatFormatting.GREEN))
+                : Component.empty()));
+
+        lines.add(line("energy.scan", value(ae(s.scanCost())), percentEquation(ae(s.scanCostBase()), s.scanCost(),
+                s.scanCostBase(), s.speedPercent(), -s.energyPercent())));
+        lines.add(line("energy.send", value(ae(s.sendCost())), percentEquation(ae(s.sendCostBase()), s.sendCost(),
+                s.sendCostBase(), s.speedPercent(), -s.energyPercent())));
+        lines.add(line("energy.receive", value(ae(s.receiveCost())), percentEquation(ae(s.receiveCostBase()),
+                s.receiveCost(), s.receiveCostBase(), -s.energyPercent())));
         return lines;
     }
 

@@ -66,7 +66,7 @@
   "gui.mcsingularity.tt.energy.stored": "%s / %s",
   "gui.mcsingularity.tt.energy.charging": "Charging: %s %s",
   "gui.mcsingularity.tt.energy.buffer": "Buffer: %s / %s",
-  "gui.mcsingularity.tt.energy.cells": "Cells: %s %s %s",
+  "gui.mcsingularity.tt.energy.cells": "Cells: %s%s %s",
   "gui.mcsingularity.tt.energy.parallel": "Cells in parallel: %s %s",
   "gui.mcsingularity.tt.cell.0": "(none)",
   "gui.mcsingularity.tt.cell.1": "Energy Cell",
@@ -77,5 +77,7 @@
   "gui.mcsingularity.tt.energy.scan": "Scan: %s %s",
   "gui.mcsingularity.tt.energy.send": "Send: %s %s",
   "gui.mcsingularity.tt.energy.receive": "Receive: %s %s",
-  "gui.mcsingularity.tt.energy.max_rate": "Max input: %s %s"
+  "gui.mcsingularity.tt.energy.max_rate": "Max input: %s %s",
+  "gui.mcsingularity.tt.cells.one": "%s cell",
+  "gui.mcsingularity.tt.cells": "%s cells"
 }
