@@ -62,6 +62,7 @@ public final class PadGridService implements IGridServiceProvider {
         Map<Long, List<TeleporterPadPart>> byFrequency = new LinkedHashMap<>();
         for (var pad : pads) {
             pad.tickCooldown();
+            pad.updateRedstone();
             // Not attached to a block (being placed or removed), or not a server pad: nothing to do.
             if (pad.getServerLevel() == null || !pad.isOnline()) {
                 pad.setStatus(PadStatus.OFFLINE);
@@ -115,26 +116,21 @@ public final class PadGridService implements IGridServiceProvider {
         a.setStatus(PadStatus.LINKED);
         b.setStatus(PadStatus.LINKED);
 
-        try {
-            switch (mode) {
-                case ENTITY_ONEWAY_TO_B -> trySend(levelA, a, b);
-                case ENTITY_ONEWAY_TO_A -> trySend(levelA, b, a);
-                case ENTITY_TWOWAY -> {
-                    if (a.canSend() && b.canSend() && a.canReceive() && b.canReceive()) {
-                        trySwap(levelA, a, b);
-                    } else if (a.canSend() && b.canReceive()) {
-                        trySend(levelA, a, b);
-                    } else if (b.canSend() && a.canReceive()) {
-                        trySend(levelA, b, a);
-                    }
-                }
-                // Spatial swap is Phase 5. Until then a spatial pair does nothing.
-                case SPATIAL_TWOWAY, NONE -> {
+        switch (mode) {
+            case ENTITY_ONEWAY_TO_B -> trySend(levelA, a, b);
+            case ENTITY_ONEWAY_TO_A -> trySend(levelA, b, a);
+            case ENTITY_TWOWAY -> {
+                if (a.canSend() && b.canSend() && a.canReceive() && b.canReceive()) {
+                    trySwap(levelA, a, b);
+                } else if (a.canSend() && b.canReceive()) {
+                    trySend(levelA, a, b);
+                } else if (b.canSend() && a.canReceive()) {
+                    trySend(levelA, b, a);
                 }
             }
-        } finally {
-            a.clearPendingPulse();
-            b.clearPendingPulse();
+            // Spatial swap is Phase 5. Until then a spatial pair does nothing.
+            case SPATIAL_TWOWAY, NONE -> {
+            }
         }
     }
 
@@ -156,6 +152,7 @@ public final class PadGridService implements IGridServiceProvider {
         if (src == null || dst == null) {
             return;
         }
+        from.consumePulse(); // acting now, whether or not anything is there
         var found = EntityTransfer.scan(level, src);
         if (found.isEmpty()) {
             from.startCooldown(Config.SCAN_COOLDOWN.get());
@@ -184,6 +181,8 @@ public final class PadGridService implements IGridServiceProvider {
         if (srcA == null || srcB == null || dstA == null || dstB == null) {
             return;
         }
+        a.consumePulse();
+        b.consumePulse();
         var foundA = EntityTransfer.scan(level, srcA);
         var foundB = EntityTransfer.scan(level, srcB);
         if (foundA.isEmpty() && foundB.isEmpty()) {

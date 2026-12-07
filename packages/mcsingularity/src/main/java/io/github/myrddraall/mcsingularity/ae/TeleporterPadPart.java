@@ -195,15 +195,33 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     @Override
     public void onNeighborChanged(BlockGetter level, BlockPos pos, BlockPos neighbor) {
+        updateRedstone();
+    }
+
+    /**
+     * Arms a pulse-mode pad when its redstone signal turns on. Called on neighbour changes and every
+     * tick by {@link PadGridService}, so no edge is missed. The pulse stays armed until the pad
+     * acts (see {@link #consumePulse()}), however long that takes; the signal must go off and on
+     * again to arm it once more.
+     */
+    public void updateRedstone() {
         boolean powered = hasRedstoneSignal();
         if (powered && !lastPowered && effectiveSendMode() == SendMode.PULSE) {
             pendingPulse = true;
+            markForSave();
         }
-        lastPowered = powered;
+        if (powered != lastPowered) {
+            lastPowered = powered;
+            markForSave();
+        }
     }
 
-    public void clearPendingPulse() {
-        pendingPulse = false;
+    /** The pad has acted on its pulse (scanned to send): wait for the next one. */
+    public void consumePulse() {
+        if (pendingPulse) {
+            pendingPulse = false;
+            markForSave();
+        }
     }
 
     /** Redstone modes only apply with a Redstone Card installed; without one the pad always runs. */

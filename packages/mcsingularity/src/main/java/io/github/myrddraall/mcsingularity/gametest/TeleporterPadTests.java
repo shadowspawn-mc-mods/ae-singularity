@@ -28,6 +28,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -312,6 +313,44 @@ public final class TeleporterPadTests {
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(4, 2, 2));
             helper.assertEntityPresent(EntityType.COW, new BlockPos(6, 2, 2));
             helper.assertEntityNotPresent(EntityType.COW, new BlockPos(8, 2, 2));
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Pulse mode: the signal turning on arms the pad; it fires once as soon as it can (even if the
+     * pulse came during its cooldown), then not again until the signal goes off and on.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 300)
+    public static void pulseFiresOncePerSignal(GameTestHelper helper) {
+        buildNetwork(helper);
+        var sender = placePad(helper, 2, 63L, AEItems.CELL_COMPONENT_1K);
+        sender.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < 3; i++) {
+            sender.cycleSendMode(); // IGNORE -> HIGH -> LOW -> PULSE
+        }
+        helper.assertTrue(sender.getSendMode() == SendMode.PULSE, "mode " + sender.getSendMode());
+        placePad(helper, 8, 63L, null);
+        var signal = new BlockPos(2, 1, 3); // next to the sender's cable bus block
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+
+        helper.runAfterDelay(20, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2)); // no pulse yet
+            helper.setBlock(signal, Blocks.REDSTONE_BLOCK);
+        });
+        helper.runAfterDelay(25, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2)); // fired right away
+            helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 2, 2));
+            helper.setBlock(signal, Blocks.AIR); // off and on again during the send cooldown
+        });
+        helper.runAfterDelay(30, () -> helper.setBlock(signal, Blocks.REDSTONE_BLOCK));
+        helper.runAfterDelay(35, () -> helper.assertEntityPresent(EntityType.COW, new BlockPos(2, 2, 2)));
+        helper.runAfterDelay(80, () -> {
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(8, 2, 2)); // fired when the cooldown ended
+            helper.spawnWithNoFreeWill(EntityType.SHEEP, new BlockPos(2, 2, 2));
+        });
+        helper.runAfterDelay(160, () -> {
+            helper.assertEntityPresent(EntityType.SHEEP, new BlockPos(2, 2, 2)); // signal still on: no second fire
             helper.succeed();
         });
     }
