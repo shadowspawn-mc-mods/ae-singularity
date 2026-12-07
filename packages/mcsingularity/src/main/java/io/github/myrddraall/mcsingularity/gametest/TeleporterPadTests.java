@@ -582,7 +582,7 @@ public final class TeleporterPadTests {
         pad.getUpgrades().insertItem(0, AEItems.CAPACITY_CARD.stack(2), false);
         cells.insertItem(0, AEBlocks.ENERGY_CELL.stack(4), false);
         helper.assertTrue(cells.getStackInSlot(0).getCount() == 3, "cells with 2 cards: " + cells.getStackInSlot(0));
-        double expected = Config.INTERNAL_BUFFER.get() + 200_000.0 * 3;
+        double expected = 200_000.0 * (1 + 3); // the buffer is one more cell of the inserted kind
         helper.assertTrue(Math.abs(pad.getMaxEnergy() - expected) < 1, "max energy " + pad.getMaxEnergy());
 
         pad.getUpgrades().extractItem(0, 1, false); // one Capacity Card out
@@ -592,7 +592,10 @@ public final class TeleporterPadTests {
         helper.succeed();
     }
 
-    /** The internal buffer charges at the cells' rate; each Equal Distribution Card charges one more cell at once. */
+    /**
+     * The buffer counts as a cell: one cell charges at a time, and each Equal Distribution Card charges
+     * one more at once, at the inserted cells' rate.
+     */
     @GameTest(template = EMPTY)
     public static void equalDistributionChargesCellsInParallel(GameTestHelper helper) {
         buildNetwork(helper);
@@ -602,10 +605,30 @@ public final class TeleporterPadTests {
         helper.assertTrue(pad.getChargeRate() == base, "no cells: " + pad.getChargeRate());
         pad.getUpgrades().insertItem(0, AEItems.CAPACITY_CARD.stack(3), false);
         pad.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(4), false);
-        helper.assertTrue(pad.getChargeRate() == Math.max(base, cell) + cell, "4 cells, no card: " + pad.getChargeRate());
+        helper.assertTrue(pad.getChargeRate() == cell, "buffer + 4 cells, no card: " + pad.getChargeRate());
         pad.getUpgrades().insertItem(1, AEItems.EQUAL_DISTRIBUTION_CARD.stack(3), false);
-        helper.assertTrue(pad.getChargeRate() == Math.max(base, cell) + 4 * cell, "4 cells, 3 cards: " + pad.getChargeRate());
+        helper.assertTrue(pad.getChargeRate() == 4 * cell, "buffer + 4 cells, 3 cards: " + pad.getChargeRate());
         helper.succeed();
+    }
+
+    /** The buffer takes the inserted cell's size and fills at the same pace as the cells. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void bufferMatchesAndChargesWithCells(GameTestHelper helper) {
+        buildNetwork(helper);
+        var pad = placePad(helper, 2, 77L, AEItems.CELL_COMPONENT_1K);
+        pad.getUpgrades().insertItem(0, AEItems.CAPACITY_CARD.stack(1), false);
+        var dense = AEBlocks.DENSE_ENERGY_CELL.stack(2);
+        pad.getEnergyInventory().insertItem(0, dense, false);
+        var stats = pad.getStats(null);
+        helper.assertTrue(stats.internalMax() == 1_600_000, "buffer size " + stats.internalMax());
+        helper.runAfterDelay(40, () -> {
+            var s = pad.getStats(null);
+            double buffer = s.internal() / s.internalMax();
+            double cells = s.cellsCharge() / s.cellsMax();
+            helper.assertTrue(buffer > 0 && Math.abs(buffer - cells) < 0.001,
+                    "buffer " + buffer + " vs cells " + cells);
+            helper.succeed();
+        });
     }
 
     /** Acceleration Cards shorten the scan cooldown as well as the send cooldown. */

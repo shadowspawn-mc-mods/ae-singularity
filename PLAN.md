@@ -40,9 +40,9 @@ Behaviour to keep:
   - `ENTITY_TWOWAY` (swap)
   - `SPATIAL_TWOWAY` (stub in the old code; **in scope for v1**, see Phase 5)
 - **Energy.**
-  - The internal buffer charges at `chargeRate` (200), or at the inserted cells' rate if faster (AE2's: 800 Energy Cell, 1600 Dense). A Creative Energy Cell makes the pad infinite.
+  - The internal buffer is one more cell of the inserted kind: same size (200k Energy Cell, 1.6M Dense) and rate (AE2's: 800, 1600). With no cells it holds `internalBuffer` (50k) and charges at `chargeRate` (200). A Creative Energy Cell makes the pad infinite.
   - The energy slot takes `baseEnergyCells` (1) cells plus `cellsPerCapacityCard` (1) per Capacity Card (max 3). Removing a card drops the cells that no longer fit.
-  - Cells charge one at a time at one cell's rate; each Equal Distribution Card (max 3) charges one more at once.
+  - The buffer and cells charge as one pool at one cell's rate × cells charging (1, +1 per Equal Distribution Card, max 3). Charge goes to each in proportion to its room and costs come from each in proportion to what it holds, so they fill and drain evenly.
   - Upgrade slots (5) take a stack of one card type each, up to `upgradeCardStack` (4); per-card maximums still apply.
   - Each cost is `perBlock × volume^costExponent` (default 1.35, AE2 spatial's no-pylon exponent).
   - Scan cost: every scan, paid by the scanning pad on its own area; no energy for a scan, no scan.

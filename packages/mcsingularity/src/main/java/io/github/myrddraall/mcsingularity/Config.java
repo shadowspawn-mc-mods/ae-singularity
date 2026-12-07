@@ -56,16 +56,16 @@ public final class Config {
             .defineInRange("cellsPerCapacityCard", 1, 0, 64);
     public static final ModConfigSpec.IntValue ENERGY_CELL_CHARGE_RATE = B
             .comment("AE per tick an Energy Cell charges at (AE2's own rate); cells charge one at a time,",
-                    "each Equal Distribution Card adds one more at once. The internal buffer charges at this rate too.")
+                    "each Equal Distribution Card adds one more at once. The internal buffer counts as one more cell.")
             .defineInRange("energyCellChargeRate", 800, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue DENSE_ENERGY_CELL_CHARGE_RATE = B
             .comment("AE per tick a Dense Energy Cell charges at (AE2's own rate)")
             .defineInRange("denseEnergyCellChargeRate", 1600, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue CHARGE_RATE = B
-            .comment("AE per tick the internal buffer charges at with no cells inserted")
+            .comment("AE per tick the internal buffer charges at with no cells inserted (with cells, it takes their rate)")
             .defineInRange("chargeRate", 200, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue INTERNAL_BUFFER = B
-            .comment("Internal AE buffer of a pad")
+            .comment("Internal AE buffer of a pad with no cells inserted; with cells, it is the size of one of them")
             .defineInRange("internalBuffer", 50000, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SICKNESS_LENGTH = B
             .comment("Teleportation sickness length in ticks. Each teleport sets it to the full length; the level",

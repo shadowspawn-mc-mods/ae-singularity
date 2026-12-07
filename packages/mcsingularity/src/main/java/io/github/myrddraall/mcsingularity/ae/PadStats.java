@@ -63,7 +63,7 @@ public record PadStats(double[] v) implements PacketWritable {
     public double max() { return v[MAX]; }
     public double internal() { return v[INTERNAL]; }
     public double internalMax() { return v[INTERNAL_MAX]; }
-    /** AE/t the internal buffer is charging at now (0 when full). */
+    /** AE/t the whole pad (buffer and cells together) is charging at now (0 when full). */
     public double internalRate() { return v[INTERNAL_RATE]; }
     public int cells() { return (int) v[CELLS]; }
     public int maxCells() { return (int) v[MAX_CELLS]; }
@@ -72,13 +72,13 @@ public record PadStats(double[] v) implements PacketWritable {
     public int cellKind() { return (int) v[CELL_KIND]; }
     public double cellsCharge() { return v[CELLS_CHARGE]; }
     public double cellsMax() { return v[CELLS_MAX]; }
-    /** AE/t one cell charges at. */
+    /** AE/t one cell charges at (the buffer counts as one). */
     public double cellRate() { return v[CELL_RATE]; }
-    /** Cells charging at once. */
+    /** Cells charging at once, the buffer included. */
     public int parallel() { return (int) v[PARALLEL]; }
     /** AE/t the cells are charging at now (0 when full). */
     public double cellsRate() { return v[CELLS_RATE]; }
-    public double chargeRate() { return internalRate() + cellsRate(); }
+    public double chargeRate() { return internalRate(); } // the whole pad: buffer and cells charge as one
     /** AE/t one charging stream gets: a cell's rate, or the buffer's own with no cells. */
     public double unitRate() { return v[UNIT_RATE]; }
     /** AE/t the pad charges at with the buffer and every cell charging. */
