@@ -44,18 +44,21 @@ class LinkRulesTest {
         assertTrue(SendMode.PULSE.allows(false, true));
         assertFalse(SendMode.PULSE.allows(true, false));
         assertTrue(SendMode.LOW_SIGNAL.allows(false, false));
-        assertFalse(ReceiveMode.HIGH_SIGNAL.allows(false));
+        assertFalse(ReceiveMode.HIGH_SIGNAL.allows(false, false));
         assertFalse(SendMode.NEVER.allows(true, true));
-        assertFalse(ReceiveMode.NEVER.allows(true));
+        assertFalse(ReceiveMode.NEVER.allows(true, true));
     }
 
     @Test
     void activities() {
         assertEquals(PadActivity.NEEDS_SIGNAL, SendMode.HIGH_SIGNAL.activity(false, false));
-        assertEquals(PadActivity.SIGNAL_BLOCKS, ReceiveMode.LOW_SIGNAL.activity(true));
+        assertEquals(PadActivity.SIGNAL_BLOCKS, ReceiveMode.LOW_SIGNAL.activity(true, false));
         assertEquals(PadActivity.PULSE_READY, SendMode.PULSE.activity(true, true));
         assertEquals(PadActivity.WAITING_PULSE, SendMode.PULSE.activity(true, false));
         assertEquals(PadActivity.NEVER, SendMode.NEVER.activity(false, false));
-        assertEquals(PadActivity.ACTIVE, ReceiveMode.IGNORE.activity(false));
+        assertEquals(PadActivity.ACTIVE, ReceiveMode.IGNORE.activity(false, false));
+        assertEquals(PadActivity.ACTIVE, SendMode.SCAN_ON_PULSE.activity(false, true));
+        assertEquals(PadActivity.WAITING_PULSE, ReceiveMode.PULSE.activity(true, false));
+        assertEquals(PadActivity.PULSE_READY, ReceiveMode.PULSE.activity(false, true));
     }
 }

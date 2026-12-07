@@ -10,9 +10,9 @@ public enum PadActivity {
     NEEDS_SIGNAL,
     /** Off while a redstone signal is on (without-signal mode). */
     SIGNAL_BLOCKS,
-    /** Pulse mode, waiting for the signal to turn on. */
+    /** A pulse mode, waiting for the signal to turn on. */
     WAITING_PULSE,
-    /** Pulse mode, a pulse is latched and the pad sends as soon as it can. */
+    /** A pulse is latched: send-on-pulse scans once as soon as it can; receive-on-pulse takes one arrival. */
     PULSE_READY,
     /** Set to never. */
     NEVER;

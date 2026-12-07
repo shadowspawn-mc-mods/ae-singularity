@@ -154,12 +154,14 @@ public final class PadGridService implements IGridServiceProvider {
             return;
         }
         var found = EntityTransfer.scan(level, src);
-        from.consumePulse();
         long[] cost = costFor(from, to, LinkMode.ENTITY_ONEWAY_TO_B);
         if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
+            from.consumePulse(false);
             from.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
         }
+        from.consumePulse(true);
+        to.consumeReceivePulse();
         EntityTransfer.move(found, src, level, dst);
         TeleportSickness.apply(found);
         log("send", from, to, found);
@@ -184,14 +186,22 @@ public final class PadGridService implements IGridServiceProvider {
         }
         var foundA = EntityTransfer.scan(level, srcA);
         var foundB = EntityTransfer.scan(level, srcB);
-        a.consumePulse();
-        b.consumePulse();
         long[] cost = costFor(a, b, LinkMode.ENTITY_TWOWAY);
         if ((foundA.isEmpty() && foundB.isEmpty()) || !a.canPay(cost[0]) || !b.canPay(cost[1])) {
+            a.consumePulse(false);
+            b.consumePulse(false);
             int scan = Config.SCAN_COOLDOWN.get();
             a.startCooldown(scan);
             b.startCooldown(scan);
             return;
+        }
+        a.consumePulse(!foundA.isEmpty());
+        b.consumePulse(!foundB.isEmpty());
+        if (!foundA.isEmpty()) {
+            b.consumeReceivePulse();
+        }
+        if (!foundB.isEmpty()) {
+            a.consumeReceivePulse();
         }
         EntityTransfer.move(foundA, srcA, level, dstB);
         EntityTransfer.move(foundB, srcB, level, dstA);

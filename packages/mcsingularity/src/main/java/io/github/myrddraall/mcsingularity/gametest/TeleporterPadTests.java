@@ -363,15 +363,15 @@ public final class TeleporterPadTests {
         buildNetwork(helper);
         var neverSends = placePad(helper, 2, 64L, AEItems.CELL_COMPONENT_1K);
         neverSends.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
-        for (int i = 0; i < 4; i++) {
-            neverSends.cycleSendMode(); // IGNORE -> HIGH -> LOW -> PULSE -> NEVER
+        for (int i = 0; i < 5; i++) {
+            neverSends.cycleSendMode(); // IGNORE -> HIGH -> LOW -> PULSE -> SCAN_ON_PULSE -> NEVER
         }
         placePad(helper, 4, 64L, null);
         placePad(helper, 6, 65L, AEItems.CELL_COMPONENT_1K);
         var neverReceives = placePad(helper, 8, 65L, null);
         neverReceives.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
-        for (int i = 0; i < 3; i++) {
-            neverReceives.cycleReceiveMode(); // IGNORE -> HIGH -> LOW -> NEVER
+        for (int i = 0; i < 4; i++) {
+            neverReceives.cycleReceiveMode(); // IGNORE -> HIGH -> LOW -> PULSE -> NEVER
         }
 
         helper.assertTrue(neverSends.getSendMode() == SendMode.NEVER, "send " + neverSends.getSendMode());
@@ -404,12 +404,12 @@ public final class TeleporterPadTests {
         for (int i = 0; i < 3; i++) {
             a.cycleSendMode(); // -> PULSE
         }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             a.cycleReceiveMode(); // -> NEVER
         }
         var b = placePad(helper, 8, 66L, AEItems.CELL_COMPONENT_1K);
         b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             b.cycleSendMode(); // -> NEVER
         }
         b.cycleReceiveMode(); // -> HIGH_SIGNAL
@@ -465,6 +465,62 @@ public final class TeleporterPadTests {
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
             helper.assertTrue(a.getCooldownMax() == Config.SCAN_COOLDOWN.get(), "cooldown " + a.getCooldownMax());
             helper.assertTrue(b.getCooldown() == 0, "b cooldown " + b.getCooldown());
+            helper.succeed();
+        });
+    }
+
+    /** Scan on pulse: a pulse starts scanning, which goes on until something is sent. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void scanOnPulseScansUntilSent(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 70L, AEItems.CELL_COMPONENT_1K);
+        a.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < 4; i++) {
+            a.cycleSendMode(); // -> SCAN_ON_PULSE
+        }
+        helper.assertTrue(a.getSendMode() == SendMode.SCAN_ON_PULSE, "mode " + a.getSendMode());
+        placePad(helper, 8, 70L, null);
+        var signal = new BlockPos(2, 1, 3);
+        helper.runAfterDelay(20, () -> helper.setBlock(signal, Blocks.REDSTONE_BLOCK));
+        helper.runAfterDelay(25, () -> helper.setBlock(signal, Blocks.AIR)); // a short pulse, nobody there
+        helper.runAfterDelay(30, () -> {
+            helper.assertTrue(a.getSendActivity() == PadActivity.ACTIVE, "a send " + a.getSendActivity());
+            helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        });
+        helper.runAfterDelay(60, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2)); // still scanning: sent
+            helper.assertTrue(a.getSendActivity() == PadActivity.WAITING_PULSE, "a send " + a.getSendActivity());
+            helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 2, 2));
+        });
+        helper.runAfterDelay(140, () -> {
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(2, 2, 2)); // pulse used up by the send
+            helper.succeed();
+        });
+    }
+
+    /** Receive on pulse: each pulse lets one send arrive. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void receiveOnPulseTakesOneSend(GameTestHelper helper) {
+        buildNetwork(helper);
+        placePad(helper, 2, 71L, AEItems.CELL_COMPONENT_1K);
+        var b = placePad(helper, 8, 71L, null);
+        b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < 3; i++) {
+            b.cycleReceiveMode(); // -> PULSE
+        }
+        helper.assertTrue(b.getReceiveMode() == ReceiveMode.PULSE, "mode " + b.getReceiveMode());
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        helper.runAfterDelay(30, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2)); // no pulse yet
+            helper.assertTrue(b.getReceiveActivity() == PadActivity.WAITING_PULSE, "b " + b.getReceiveActivity());
+            helper.setBlock(new BlockPos(8, 1, 3), Blocks.REDSTONE_BLOCK);
+        });
+        helper.runAfterDelay(55, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
+            helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 2, 2));
+        });
+        helper.runAfterDelay(140, () -> {
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(2, 2, 2)); // signal still on: one send only
             helper.succeed();
         });
     }

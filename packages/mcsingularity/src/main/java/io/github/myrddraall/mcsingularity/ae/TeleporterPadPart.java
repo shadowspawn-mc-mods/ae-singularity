@@ -72,6 +72,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private ReceiveMode receiveMode = ReceiveMode.IGNORE;
     private int cooldown;
     private boolean pendingPulse;
+    private boolean pendingReceivePulse;
     private boolean lastPowered;
 
     // Runtime, set by PadGridService each tick
@@ -174,7 +175,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     public boolean canReceive() {
-        return cooldown <= 0 && effectiveReceiveMode().allows(hasRedstoneSignal());
+        return cooldown <= 0 && effectiveReceiveMode().allows(hasRedstoneSignal(), pendingReceivePulse);
     }
 
     /** What sending does right now: NONE for a receive-only pad, else from the effective mode. */
@@ -187,7 +188,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /** What receiving does right now, from the effective mode. */
     public PadActivity getReceiveActivity() {
-        return effectiveReceiveMode().activity(hasRedstoneSignal());
+        return effectiveReceiveMode().activity(hasRedstoneSignal(), pendingReceivePulse);
     }
 
     private boolean hasRedstoneSignal() {
@@ -214,15 +215,23 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /**
      * Arms a pulse-mode pad when its redstone signal turns on. Called on neighbour changes and every
-     * tick by {@link PadGridService}, so no edge is missed. One pulse gives one scan: the pulse
-     * waits out any cooldown, then the scan uses it up whatever it finds (see
-     * {@link #consumePulse()}). The signal must go off and on again to arm it once more.
+     * tick by {@link PadGridService}, so no edge is missed. A pulse waits out any cooldown. Send
+     * on pulse: the next scan uses it up whatever it finds. Scan on pulse: it lasts until something
+     * is sent (see {@link #consumePulse(boolean)}). Receive on pulse: it lasts until one send
+     * arrives (see {@link #consumeReceivePulse()}). The signal must go off and on again to arm a
+     * pulse once more.
      */
     public void updateRedstone() {
         boolean powered = hasRedstoneSignal();
-        if (powered && !lastPowered && effectiveSendMode() == SendMode.PULSE) {
-            pendingPulse = true;
-            markForSave();
+        if (powered && !lastPowered) {
+            if (effectiveSendMode().isPulsed() && !pendingPulse) {
+                pendingPulse = true;
+                markForSave();
+            }
+            if (effectiveReceiveMode() == ReceiveMode.PULSE && !pendingReceivePulse) {
+                pendingReceivePulse = true;
+                markForSave();
+            }
         }
         if (powered != lastPowered) {
             lastPowered = powered;
@@ -230,10 +239,21 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
     }
 
-    /** The pad scanned: the pulse is used up, whatever the scan found. Wait for the next one. */
-    public void consumePulse() {
-        if (pendingPulse) {
+    /**
+     * The pad scanned. Send on pulse: the pulse is used up whatever the scan found. Scan on pulse:
+     * only once something was sent.
+     */
+    public void consumePulse(boolean sent) {
+        if (pendingPulse && (sent || effectiveSendMode() != SendMode.SCAN_ON_PULSE)) {
             pendingPulse = false;
+            markForSave();
+        }
+    }
+
+    /** A send arrived: a receive-on-pulse pad waits for the next pulse. */
+    public void consumeReceivePulse() {
+        if (pendingReceivePulse) {
+            pendingReceivePulse = false;
             markForSave();
         }
     }
@@ -272,6 +292,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     public void cycleReceiveMode() {
         var values = ReceiveMode.values();
         receiveMode = values[(receiveMode.ordinal() + 1) % values.length];
+        pendingReceivePulse = false;
         markForSave();
     }
 
@@ -495,6 +516,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         receiveMode = readEnum(ReceiveMode.class, data.getString("receiveMode"), ReceiveMode.IGNORE);
         cooldown = data.getInt("cooldown");
         pendingPulse = data.getBoolean("pendingPulse");
+        pendingReceivePulse = data.getBoolean("pendingReceivePulse");
         lastPowered = data.getBoolean("lastPowered");
     }
 
@@ -509,6 +531,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.putString("receiveMode", receiveMode.name());
         data.putInt("cooldown", cooldown);
         data.putBoolean("pendingPulse", pendingPulse);
+        data.putBoolean("pendingReceivePulse", pendingReceivePulse);
         data.putBoolean("lastPowered", lastPowered);
     }
 
@@ -541,6 +564,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         sendMode = settings.sendMode();
         receiveMode = settings.receiveMode();
         pendingPulse = false;
+        pendingReceivePulse = false;
         if (player != null) {
             restoreSlot(modeInv, settings.modeComponent(), player);
             restoreSlot(energyInv, settings.energyCell(), player);
