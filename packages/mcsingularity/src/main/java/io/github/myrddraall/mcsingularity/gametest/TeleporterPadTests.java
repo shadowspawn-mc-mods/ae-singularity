@@ -30,7 +30,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.event.EventHooks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -420,17 +419,12 @@ public final class TeleporterPadTests {
             helper.assertTrue(b.getReceiveActivity() == PadActivity.ACTIVE, "b receive " + b.getReceiveActivity());
             helper.assertTrue(a.getSendActivity() == PadActivity.WAITING_PULSE, "a send " + a.getSendActivity());
             // Like a player walking on: the plate is pressed while the pig's centre is still off the pad.
-            var pig = helper.spawnWithNoFreeWill(EntityType.PIG, 1.8f, 2.0f, 2.5f);
-            helper.runAfterDelay(10, () -> {
-                helper.assertTrue(a.getSendActivity() == PadActivity.PULSE_READY, "a send " + a.getSendActivity());
-                helper.assertEntityPresent(EntityType.PIG, new BlockPos(1, 2, 2)); // not sent yet
-                var centre = helper.absoluteVec(new Vec3(2.5, 2.0, 2.5));
-                pig.moveTo(centre.x, centre.y, centre.z);
+            helper.spawnWithNoFreeWill(EntityType.PIG, 1.8f, 2.0f, 2.5f);
+            // The scan the press triggers finds it: sent at once, not after a scan cooldown.
+            helper.runAfterDelay(4, () -> {
+                helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
+                helper.succeed();
             });
-        });
-        helper.runAfterDelay(50, () -> {
-            helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
-            helper.succeed();
         });
     }
 

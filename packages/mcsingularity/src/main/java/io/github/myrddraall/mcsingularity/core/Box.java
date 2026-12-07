@@ -11,4 +11,12 @@ public record Box(double minX, double minY, double minZ, double maxX, double max
                 && p.y() >= minY && p.y() < maxY
                 && p.z() >= minZ && p.z() < maxZ;
     }
+
+    /** The nearest point inside the box (on its faces if {@code p} is outside). */
+    public Vec3d clamp(Vec3d p) {
+        return new Vec3d(
+                Math.max(minX, Math.min(maxX, p.x())),
+                Math.max(minY, Math.min(maxY, p.y())),
+                Math.max(minZ, Math.min(maxZ, p.z())));
+    }
 }
