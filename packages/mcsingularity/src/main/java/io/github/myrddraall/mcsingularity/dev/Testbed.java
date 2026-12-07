@@ -1,0 +1,320 @@
+package io.github.myrddraall.mcsingularity.dev;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+import com.mojang.brigadier.arguments.StringArgumentType;
+
+import appeng.api.parts.PartHelper;
+import appeng.api.util.AEColor;
+import appeng.core.definitions.AEBlocks;
+import appeng.core.definitions.AEItems;
+import appeng.core.definitions.AEParts;
+import appeng.core.definitions.ItemDefinition;
+import appeng.api.ids.AEComponents;
+import io.github.myrddraall.mcsingularity.MCSingularity;
+import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
+import io.github.myrddraall.mcsingularity.core.ReceiveMode;
+import io.github.myrddraall.mcsingularity.core.SendMode;
+import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.gametest.framework.GameTestServer;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.StandingSignBlock;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+
+/**
+ * Dev-only test rigs, built into the overworld when the dev client loads a world. Each rig has a
+ * version: bump it when the rig changes and it is rebuilt on the next load; new rigs appear on their
+ * own. Rigs sit in a row of lanes from {@link #ORIGIN_X}, {@link #ORIGIN_Z} towards +Z, each with a
+ * sign at its west end. {@code /mcsdev testbed rebuild [name]} rebuilds, {@code /mcsdev testbed tp}
+ * goes there. Never runs outside the dev environment or in the GameTest server.
+ */
+public final class Testbed {
+    private static final int ORIGIN_X = 16;
+    private static final int ORIGIN_Z = 16;
+    private static final int LANE = 5; // blocks between rigs
+    private static final int LENGTH = 10; // cable length; pads at +2 and +7
+    private static final long FREQ_BASE = 7_000_000L;
+
+    private record Rig(String name, int version, String[] sign, Consumer<Ctx> build) {
+    }
+
+    /** Where a rig is being built: its lane's west end at ground level. */
+    private record Ctx(ServerLevel level, BlockPos start, long freq) {
+        BlockPos at(int dx) {
+            return start.east(dx);
+        }
+
+        BlockPos padA() {
+            return at(2);
+        }
+
+        BlockPos padB() {
+            return at(7);
+        }
+
+        TeleporterPadPart pad(BlockPos pos, ItemDefinition<?> component) {
+            var pad = PartHelper.setPart(level, pos, Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
+            if (pad == null) {
+                throw new IllegalStateException("could not place a pad at " + pos);
+            }
+            var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
+            singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
+            pad.getSingularityInventory().insertItem(0, singularity, false);
+            if (component != null) {
+                pad.getModeInventory().insertItem(0, component.stack(), false);
+            }
+            return pad;
+        }
+
+        /** A floor button (or lever) on the walkway side of {@code pos}, powering its cable bus. */
+        void button(BlockPos pos) {
+            level.setBlock(pos.north(), Blocks.STONE_BUTTON.defaultBlockState()
+                    .setValue(ButtonBlock.FACE, AttachFace.FLOOR), 3);
+        }
+
+        void lever(BlockPos pos) {
+            level.setBlock(pos.north(), Blocks.LEVER.defaultBlockState()
+                    .setValue(LeverBlock.FACE, AttachFace.FLOOR), 3);
+        }
+    }
+
+    private static final List<Rig> RIGS = new ArrayList<>();
+
+    static {
+        rig("always_on", 1, new String[] { "Always on", "Step on west pad", "-> east pad", "" }, c -> {
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padB(), null);
+        });
+        rig("two_way", 1, new String[] { "Two-way", "Both pads send", "and receive", "" }, c -> {
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+        });
+        rig("send_on_pulse", 1, new String[] { "Send on pulse", "Stand on west,", "press button:", "one scan" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            redstone(a, SendMode.PULSE, ReceiveMode.NEVER);
+            c.button(c.padA());
+            c.pad(c.padB(), null);
+        });
+        rig("scan_on_pulse", 1, new String[] { "Scan on pulse", "Press button,", "then step on:", "scans till sent" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            redstone(a, SendMode.SCAN_ON_PULSE, ReceiveMode.NEVER);
+            c.button(c.padA());
+            c.pad(c.padB(), null);
+        });
+        rig("receive_on_pulse", 1, new String[] { "Receive on pulse", "Stand on west,", "press east", "button" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            redstone(a, SendMode.IGNORE, ReceiveMode.NEVER);
+            var b = c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+            redstone(b, SendMode.NEVER, ReceiveMode.PULSE);
+            c.button(c.padB());
+        });
+        rig("high_signal", 1, new String[] { "High signal", "Lever on:", "west pad sends", "" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            redstone(a, SendMode.HIGH_SIGNAL, ReceiveMode.NEVER);
+            c.lever(c.padA());
+            c.pad(c.padB(), null);
+        });
+        rig("plate_pulse", 1, new String[] { "Plate pulse", "Walk onto the", "plate on west", "pad" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            redstone(a, SendMode.PULSE, ReceiveMode.NEVER);
+            c.level().setBlock(c.padA().above(), Blocks.STONE_PRESSURE_PLATE.defaultBlockState(), 3);
+            c.pad(c.padB(), null);
+        });
+        rig("never", 1, new String[] { "Never modes", "West never sends", "east never", "receives" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            redstone(a, SendMode.NEVER, ReceiveMode.IGNORE);
+            var b = c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+            redstone(b, SendMode.IGNORE, ReceiveMode.NEVER);
+        });
+        rig("upgrades", 1, new String[] { "Cards + cells", "Open both pads,", "compare the", "tooltips" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            var up = a.getUpgrades();
+            up.insertItem(0, AEItems.SPEED_CARD.stack(4), false);
+            up.insertItem(1, AEItems.ENERGY_CARD.stack(2), false);
+            up.insertItem(2, AEItems.CAPACITY_CARD.stack(3), false);
+            up.insertItem(3, AEItems.EQUAL_DISTRIBUTION_CARD.stack(3), false);
+            a.getEnergyInventory().insertItem(0, AEBlocks.DENSE_ENERGY_CELL.stack(4), false);
+            var b = c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+            b.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(1), false);
+        });
+        rig("area_3x3", 1, new String[] { "3x3 area (4k)", "Both pads send", "a 3x3x3 area", "" }, c -> {
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_4K);
+            c.pad(c.padB(), AEItems.CELL_COMPONENT_4K);
+        });
+    }
+
+    private Testbed() {
+    }
+
+    private static void rig(String name, int version, String[] sign, Consumer<Ctx> build) {
+        RIGS.add(new Rig(name, version, sign, build));
+    }
+
+    /** Adds a Redstone Card and cycles to the given modes. */
+    private static void redstone(TeleporterPadPart pad, SendMode send, ReceiveMode receive) {
+        pad.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < SendMode.values().length && pad.getSendMode() != send; i++) {
+            pad.cycleSendMode();
+        }
+        for (int i = 0; i < ReceiveMode.values().length && pad.getReceiveMode() != receive; i++) {
+            pad.cycleReceiveMode();
+        }
+    }
+
+    public static void register() {
+        if (FMLEnvironment.production) {
+            return;
+        }
+        NeoForge.EVENT_BUS.addListener(Testbed::onServerStarted);
+        NeoForge.EVENT_BUS.addListener(Testbed::onRegisterCommands);
+    }
+
+    private static void onServerStarted(ServerStartedEvent event) {
+        MinecraftServer server = event.getServer();
+        if (server instanceof GameTestServer) {
+            return;
+        }
+        int built = build(server.overworld(), null, false);
+        if (built > 0) {
+            MCSingularity.LOGGER.info("Testbed: built {} rig(s) at {} {}", built, ORIGIN_X, ORIGIN_Z);
+        }
+    }
+
+    private static void onRegisterCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("mcsdev").then(Commands.literal("testbed")
+                .then(Commands.literal("tp").executes(ctx -> {
+                    var player = ctx.getSource().getPlayerOrException();
+                    var level = ctx.getSource().getServer().overworld();
+                    int y = groundY(level);
+
+                    player.teleportTo(level, ORIGIN_X - 3 + 0.5, y, ORIGIN_Z - 2 + 0.5, -90, 0);
+                    return 1;
+                }))
+                .then(Commands.literal("rebuild")
+                        .executes(ctx -> rebuild(ctx.getSource(), null))
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .suggests((ctx, b) -> {
+                                    RIGS.forEach(r -> b.suggest(r.name()));
+                                    return b.buildFuture();
+                                })
+                                .executes(ctx -> rebuild(ctx.getSource(), StringArgumentType.getString(ctx, "name")))))));
+    }
+
+    private static int rebuild(CommandSourceStack source, String name) {
+        int built = build(source.getServer().overworld(), name, true);
+        source.sendSuccess(() -> Component.literal("Rebuilt " + built + " rig(s)"), false);
+        return built;
+    }
+
+    /** Builds rigs that are new or out of date ({@code force}: all, or just {@code only}). */
+    private static int build(ServerLevel level, String only, boolean force) {
+        var data = data(level);
+        int y = groundY(level);
+        int built = 0;
+        for (int i = 0; i < RIGS.size(); i++) {
+            var rig = RIGS.get(i);
+            if (only != null && !only.equals(rig.name())) {
+                continue;
+            }
+            if (!force && data.tag.getInt(rig.name()) >= rig.version()) {
+                continue;
+            }
+            var start = new BlockPos(ORIGIN_X, y, ORIGIN_Z + i * LANE);
+            clear(level, start);
+            level.setBlock(start, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+            for (int dx = 1; dx < LENGTH; dx++) {
+                PartHelper.setPart(level, start.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            }
+            sign(level, start.west(1).north(1), rig.sign());
+            rig.build().accept(new Ctx(level, start, FREQ_BASE + i));
+            data.tag.putInt(rig.name(), rig.version());
+            data.setDirty();
+            built++;
+        }
+        return built;
+    }
+
+    private static Built data(ServerLevel level) {
+        return level.getDataStorage().computeIfAbsent(Built.FACTORY, "mcsingularity_testbed");
+    }
+
+    /** Ground height at the origin, measured once before anything is built there and kept. */
+    private static int groundY(ServerLevel level) {
+        var data = data(level);
+        if (!data.tag.contains("@y")) {
+            data.tag.putInt("@y", level.getHeight(Heightmap.Types.WORLD_SURFACE, ORIGIN_X, ORIGIN_Z));
+            data.setDirty();
+        }
+        return data.tag.getInt("@y");
+    }
+
+    /** Empties a rig's lane and paves it, so a rebuild starts clean. */
+    private static void clear(ServerLevel level, BlockPos start) {
+        for (int dx = -2; dx <= LENGTH + 1; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                level.setBlock(start.offset(dx, -1, dz), (dz == -2 ? Blocks.POLISHED_ANDESITE
+                        : Blocks.SMOOTH_STONE).defaultBlockState(), 3);
+                for (int dy = 0; dy < 5; dy++) {
+                    level.setBlock(start.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+        }
+    }
+
+    private static void sign(ServerLevel level, BlockPos pos, String[] lines) {
+        level.setBlock(pos, Blocks.OAK_SIGN.defaultBlockState().setValue(StandingSignBlock.ROTATION, 8), 3);
+        if (level.getBlockEntity(pos) instanceof SignBlockEntity sign) {
+            var text = sign.getFrontText();
+            for (int i = 0; i < 4 && i < lines.length; i++) {
+                text = text.setMessage(i, Component.literal(lines[i]));
+            }
+            sign.setText(text, true);
+            sign.setWaxed(true);
+        }
+    }
+
+    /** Which rig versions this world has built. */
+    private static final class Built extends SavedData {
+        static final SavedData.Factory<Built> FACTORY = new SavedData.Factory<>(Built::new, Built::load, null);
+
+        final CompoundTag tag;
+
+        Built() {
+            this(new CompoundTag());
+        }
+
+        private Built(CompoundTag tag) {
+            this.tag = tag;
+        }
+
+        static Built load(CompoundTag tag, HolderLookup.Provider registries) {
+            return new Built(tag.getCompound("rigs").copy());
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag out, HolderLookup.Provider registries) {
+            out.put("rigs", tag.copy());
+            return out;
+        }
+    }
+}

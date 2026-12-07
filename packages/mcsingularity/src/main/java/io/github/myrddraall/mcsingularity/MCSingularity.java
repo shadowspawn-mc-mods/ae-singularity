@@ -31,6 +31,7 @@ public final class MCSingularity {
         modBus.addListener(MCSingularity::commonSetup);
         NeoForge.EVENT_BUS.addListener(TeleportSickness::onTeleport);
         NeoForge.EVENT_BUS.addListener(TeleportSickness::onTravelToDimension);
+        io.github.myrddraall.mcsingularity.dev.Testbed.register(); // dev environment only
     }
 
     private static void commonSetup(FMLCommonSetupEvent event) {
