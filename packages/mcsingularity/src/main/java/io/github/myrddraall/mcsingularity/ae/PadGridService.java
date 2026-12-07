@@ -152,8 +152,8 @@ public final class PadGridService implements IGridServiceProvider {
         if (src == null || dst == null) {
             return;
         }
-        from.consumePulse(); // acting now, whether or not anything is there
         var found = EntityTransfer.scan(level, src);
+        from.pulseResult(!found.isEmpty());
         if (found.isEmpty()) {
             from.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
@@ -181,10 +181,10 @@ public final class PadGridService implements IGridServiceProvider {
         if (srcA == null || srcB == null || dstA == null || dstB == null) {
             return;
         }
-        a.consumePulse();
-        b.consumePulse();
         var foundA = EntityTransfer.scan(level, srcA);
         var foundB = EntityTransfer.scan(level, srcB);
+        a.pulseResult(!foundA.isEmpty());
+        b.pulseResult(!foundB.isEmpty());
         if (foundA.isEmpty() && foundB.isEmpty()) {
             int scan = Config.SCAN_COOLDOWN.get();
             a.startCooldown(scan);
