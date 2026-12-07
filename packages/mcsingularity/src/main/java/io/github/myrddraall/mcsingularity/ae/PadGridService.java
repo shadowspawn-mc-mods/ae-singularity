@@ -120,11 +120,12 @@ public final class PadGridService implements IGridServiceProvider {
             case ENTITY_ONEWAY_TO_B -> trySend(levelA, a, b);
             case ENTITY_ONEWAY_TO_A -> trySend(levelA, b, a);
             case ENTITY_TWOWAY -> {
-                if (a.canSend() && b.canSend() && a.canReceive() && b.canReceive()) {
+                if (a.canSend() && b.canSend() && a.canReceive() && b.canReceive()
+                        && a.canPay(scanCost(a)) && b.canPay(scanCost(b))) {
                     trySwap(levelA, a, b);
                 } else {
                     // Each side that is ready scans; one whose partner cannot take the arrivals
-                    // just takes the scan cooldown. A send puts the partner on cooldown.
+                    // just takes the scan cooldown. A send puts the sender on cooldown.
                     trySend(levelA, a, b);
                     trySend(levelA, b, a);
                 }
@@ -139,9 +140,11 @@ public final class PadGridService implements IGridServiceProvider {
      * One-way: entities in {@code from}'s area go to {@code to}. Area size is the sender's range.
      * Both pads are in {@code level} (checked by {@link #tickPair}).
      *
-     * <p>Whenever the sender is ready it scans once. Entities found are teleported at once and the
-     * sender takes the send cooldown; receiving never has a cooldown. A scan that teleports nothing (nothing there, or the
-     * partner cannot receive, or either pad cannot pay) takes only the scan cooldown.
+     * <p>Whenever the sender is ready and can pay for a scan, it pays and scans once. Entities found
+     * are teleported at once: the sender pays the send cost, the receiver the receive cost, and the
+     * sender takes the send cooldown (receiving never has a cooldown). A scan that teleports
+     * nothing (nothing there, the partner cannot receive, or either pad cannot pay) costs only the
+     * scan and takes the scan cooldown.
      */
     private void trySend(ServerLevel level, TeleporterPadPart from, TeleporterPadPart to) {
         if (!from.canSend()) {
@@ -150,11 +153,14 @@ public final class PadGridService implements IGridServiceProvider {
         int range = from.getRange();
         var src = from.getArea(range);
         var dst = to.getArea(range);
-        if (src == null || dst == null) {
-            return;
+        long scan = scanCost(from);
+        if (src == null || dst == null || !from.canPay(scan)) {
+            return; // no energy for a scan: wait until there is
         }
+        from.pay(scan);
         var found = EntityTransfer.scan(level, src);
-        long[] cost = costFor(from, to, LinkMode.ENTITY_ONEWAY_TO_B);
+        long[] cost = LinkRules.transferCosts(costs(), range, from.getEnergyCards(), true,
+                to.getRange(), to.getEnergyCards(), false);
         if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
             from.consumePulse(false);
             from.startCooldown(Config.SCAN_COOLDOWN.get());
@@ -171,8 +177,11 @@ public final class PadGridService implements IGridServiceProvider {
     }
 
     /**
-     * Two-way: both areas are scanned first, then each side's entities go to the other. If nothing
-     * is found, or either pad cannot pay, both take only the scan cooldown.
+     * Two-way: both pads pay for and run their scans, then each side's entities go to the other.
+     * A pad whose scan found something pays the send cost and takes the send cooldown; a pad that
+     * gets arrivals pays the receive cost. So if both scans found something, both pay scan, send
+     * and receive. If nothing is found, or either pad cannot pay, both pay only their scans and
+     * take the scan cooldown.
      */
     private void trySwap(ServerLevel level, TeleporterPadPart a, TeleporterPadPart b) {
         // Each side's entities land in an area the size of their own pad's range.
@@ -183,23 +192,28 @@ public final class PadGridService implements IGridServiceProvider {
         if (srcA == null || srcB == null || dstA == null || dstB == null) {
             return;
         }
+        a.pay(scanCost(a));
+        b.pay(scanCost(b));
         var foundA = EntityTransfer.scan(level, srcA);
         var foundB = EntityTransfer.scan(level, srcB);
-        long[] cost = costFor(a, b, LinkMode.ENTITY_TWOWAY);
-        if ((foundA.isEmpty() && foundB.isEmpty()) || !a.canPay(cost[0]) || !b.canPay(cost[1])) {
+        boolean aSends = !foundA.isEmpty();
+        boolean bSends = !foundB.isEmpty();
+        long[] cost = LinkRules.transferCosts(costs(), a.getRange(), a.getEnergyCards(), aSends,
+                b.getRange(), b.getEnergyCards(), bSends);
+        int scanCooldown = Config.SCAN_COOLDOWN.get();
+        if ((!aSends && !bSends) || !a.canPay(cost[0]) || !b.canPay(cost[1])) {
             a.consumePulse(false);
             b.consumePulse(false);
-            int scan = Config.SCAN_COOLDOWN.get();
-            a.startCooldown(scan);
-            b.startCooldown(scan);
+            a.startCooldown(scanCooldown);
+            b.startCooldown(scanCooldown);
             return;
         }
-        a.consumePulse(!foundA.isEmpty());
-        b.consumePulse(!foundB.isEmpty());
-        if (!foundA.isEmpty()) {
+        a.consumePulse(aSends);
+        b.consumePulse(bSends);
+        if (aSends) {
             b.consumeReceivePulse();
         }
-        if (!foundB.isEmpty()) {
+        if (bSends) {
             a.consumeReceivePulse();
         }
         EntityTransfer.move(foundA, srcA, level, dstB);
@@ -210,19 +224,17 @@ public final class PadGridService implements IGridServiceProvider {
         log("swap", b, a, foundB);
         a.pay(cost[0]);
         b.pay(cost[1]);
-        a.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), a));
-        b.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), b));
+        a.startCooldown(aSends ? cooldown(Config.SEND_COOLDOWN.get(), a) : scanCooldown);
+        b.startCooldown(bSends ? cooldown(Config.SEND_COOLDOWN.get(), b) : scanCooldown);
     }
 
-    /**
-     * Cost as [sender, receiver] for {@code ENTITY_ONEWAY_TO_B} (first is the sender), or [a, b] for
-     * {@code ENTITY_TWOWAY}. A one-way move on a two-way link is charged the one-way price.
-     */
-    private static long[] costFor(TeleporterPadPart first, TeleporterPadPart second, LinkMode mode) {
-        var costs = new LinkRules.Costs(Config.SEND_COST.get(), Config.RECEIVE_COST.get(),
-                Config.SPATIAL_SWAP_COST.get(), Config.COST_REDUCTION_PER_CARD.get());
-        return LinkRules.operationCost(mode, first.getRange(), second.getRange(),
-                first.getEnergyCards(), second.getEnergyCards(), costs);
+    private static LinkRules.Costs costs() {
+        return new LinkRules.Costs(Config.SCAN_COST.get(), Config.SEND_COST.get(), Config.RECEIVE_COST.get(),
+                Config.COST_REDUCTION_PER_CARD.get());
+    }
+
+    private static long scanCost(TeleporterPadPart pad) {
+        return LinkRules.scanCost(costs(), pad.getRange(), pad.getEnergyCards());
     }
 
     private static int cooldown(int base, TeleporterPadPart pad) {

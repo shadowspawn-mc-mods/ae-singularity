@@ -28,26 +28,39 @@ public final class LinkRules {
     }
 
     /**
-     * Cost for each side of an operation, {@code [costA, costB]}.
-     * Volume is the sender's range cubed, as in the old mod; spatial uses each side's own volume.
+     * {@code perBlock × range³ × energy-card discount}, rounded. Every cost is per block of the
+     * volume involved: a pad's own area for its scan and its send, the sender's area for receiving.
      */
-    public static long[] operationCost(LinkMode mode, int rangeA, int rangeB, int energyCardsA, int energyCardsB,
-            Costs costs) {
-        long volA = (long) rangeA * rangeA * rangeA;
-        long volB = (long) rangeB * rangeB * rangeB;
-        double fa = costFactor(energyCardsA, costs.reductionPerCard());
-        double fb = costFactor(energyCardsB, costs.reductionPerCard());
-        return switch (mode) {
-            case ENTITY_ONEWAY_TO_A -> new long[] {
-                    Math.round(costs.receive() * volB * fa), Math.round(costs.send() * volB * fb) };
-            case ENTITY_ONEWAY_TO_B -> new long[] {
-                    Math.round(costs.send() * volA * fa), Math.round(costs.receive() * volA * fb) };
-            case ENTITY_TWOWAY -> new long[] {
-                    Math.round(costs.send() * volA * fa), Math.round(costs.send() * volB * fb) };
-            case SPATIAL_TWOWAY -> new long[] {
-                    Math.round(costs.spatialSwap() * volA * fa), Math.round(costs.spatialSwap() * volB * fb) };
-            case NONE -> new long[] { 0, 0 };
-        };
+    public static long cost(int perBlock, int range, int energyCards, double reductionPerCard) {
+        long volume = (long) range * range * range;
+        return Math.round(perBlock * volume * costFactor(energyCards, reductionPerCard));
+    }
+
+    /** What a pad pays for one scan of its own area. */
+    public static long scanCost(Costs costs, int range, int energyCards) {
+        return cost(costs.scan(), range, energyCards, costs.reductionPerCard());
+    }
+
+    /**
+     * What each pad pays for a teleport after their scans, {@code [a, b]}, scans not included.
+     * A pad whose scan found something pays the send cost for its own area; a pad that gets
+     * arrivals pays the receive cost for the sender's area. On a two-way swap where both scans
+     * found something, each pad pays both.
+     */
+    public static long[] transferCosts(Costs costs, int rangeA, int cardsA, boolean aSends,
+            int rangeB, int cardsB, boolean bSends) {
+        double r = costs.reductionPerCard();
+        long a = 0;
+        long b = 0;
+        if (aSends) {
+            a += cost(costs.send(), rangeA, cardsA, r);
+            b += cost(costs.receive(), rangeA, cardsB, r);
+        }
+        if (bSends) {
+            b += cost(costs.send(), rangeB, cardsB, r);
+            a += cost(costs.receive(), rangeB, cardsA, r);
+        }
+        return new long[] { a, b };
     }
 
     /**
@@ -66,5 +79,6 @@ public final class LinkRules {
         return rate * (1 + accelerationCards * reductionPerCard);
     }
 
-    public record Costs(int send, int receive, int spatialSwap, double reductionPerCard) {}
+    /** AE per block of volume for a scan, a send and receiving; Energy Cards discount each. */
+    public record Costs(int scan, int send, int receive, double reductionPerCard) {}
 }

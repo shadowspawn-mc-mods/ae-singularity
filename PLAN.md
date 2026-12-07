@@ -41,8 +41,11 @@ Behaviour to keep:
   - `SPATIAL_TWOWAY` (stub in the old code; **in scope for v1**, see Phase 5)
 - **Energy.**
   - The pad charges an internal buffer plus the energy cell from the grid at `chargeRate × (1 + accel cards × reduction)`.
-  - Cost is `cost × range³ × max(0, 1 − energyCards × 0.25)`.
-  - Both ends must be able to pay before anything moves.
+  - Each cost is `perBlock × range³ × max(0, 1 − energyCards × 0.25)`, with the paying pad's Energy Cards.
+  - Scan cost: every scan, paid by the scanning pad on its own area; no energy for a scan, no scan.
+  - Send cost: the pad whose scan found something, on its own area. Receive cost: the pad that gets arrivals, on the sender's area.
+  - A two-way swap where both scans find something: both pads pay scan, send and receive.
+  - Both ends must be able to pay before anything moves; if not, only the scans are paid.
 - **Cooldowns.** Scan, send and spatial cooldowns; a cooldown only holds back the pad's own scans, receiving never has one. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.
 - **Redstone.** The send mode can be IGNORE, HIGH, LOW or PULSE; PULSE latches a pending pulse. The receive mode can be IGNORE, HIGH or LOW.
 - **Teleport mechanics.**

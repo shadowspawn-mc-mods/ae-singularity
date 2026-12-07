@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class LinkRulesTest {
-    private static final LinkRules.Costs COSTS = new LinkRules.Costs(2000, 500, 5000, 0.25);
+    private static final LinkRules.Costs COSTS = new LinkRules.Costs(10, 2000, 500, 0.25);
 
     @Test
     void resolvesLinkModes() {
@@ -19,16 +19,31 @@ class LinkRulesTest {
     }
 
     @Test
-    void oneWayCostUsesSenderVolume() {
-        // A sends range 3 (27 blocks) to receive-only B.
+    void scanCostIsPerBlockOfTheScannersArea() {
+        assertEquals(10L * 27, LinkRules.scanCost(COSTS, 3, 0));
+        assertEquals(10L * 27 / 2, LinkRules.scanCost(COSTS, 3, 2));
+    }
+
+    @Test
+    void oneWaySenderPaysSendReceiverPaysReceiveOnTheSendersVolume() {
+        // A sends range 3 (27 blocks) to B (range 1).
         assertArrayEquals(new long[] { 2000L * 27, 500L * 27 },
-                LinkRules.operationCost(LinkMode.ENTITY_ONEWAY_TO_B, 3, 1, 0, 0, COSTS));
+                LinkRules.transferCosts(COSTS, 3, 0, true, 1, 0, false));
+        assertArrayEquals(new long[] { 500L, 2000L },
+                LinkRules.transferCosts(COSTS, 3, 0, false, 1, 0, true));
+    }
+
+    @Test
+    void swapWithBothSidesFindingSomethingPaysSendAndReceiveOnBoth() {
+        // A range 1, B range 2 (8 blocks): each pays its own send and receives the other's volume.
+        assertArrayEquals(new long[] { 2000L + 500L * 8, 2000L * 8 + 500L },
+                LinkRules.transferCosts(COSTS, 1, 0, true, 2, 0, true));
     }
 
     @Test
     void energyCardsDiscountTheirOwnSide() {
-        var cost = LinkRules.operationCost(LinkMode.ENTITY_TWOWAY, 1, 1, 2, 0, COSTS);
-        assertArrayEquals(new long[] { 1000, 2000 }, cost);
+        // A has 2 cards (half price): its send halves, B's receive does not.
+        assertArrayEquals(new long[] { 1000, 500 }, LinkRules.transferCosts(COSTS, 1, 2, true, 1, 0, false));
         assertEquals(0, LinkRules.costFactor(5, 0.25));
     }
 

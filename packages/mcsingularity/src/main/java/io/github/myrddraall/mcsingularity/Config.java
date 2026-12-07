@@ -14,8 +14,11 @@ public final class Config {
     public static final ModConfigSpec.IntValue SEND_COST = B
             .comment("AE cost per block of volume to send entities")
             .defineInRange("sendCost", 2000, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.IntValue SCAN_COST = B
+            .comment("AE cost per block of a pad's area for each scan, whether or not it finds anything")
+            .defineInRange("scanCost", 1, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue RECEIVE_COST = B
-            .comment("AE cost per block of volume to receive entities (receive-only pads)")
+            .comment("AE cost per block of the sender's area for the pad that receives entities")
             .defineInRange("receiveCost", 500, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SPATIAL_SWAP_COST = B
             .comment("AE cost per block of volume to swap space (spatial mode)")
