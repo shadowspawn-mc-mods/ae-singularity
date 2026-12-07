@@ -176,7 +176,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         var colour = percent == 0 ? ChatFormatting.DARK_GRAY
                 : (percent < 0) == lowerIsBetter ? ChatFormatting.GREEN : ChatFormatting.RED;
         String sign = percent > 0 ? "+" : percent < 0 ? "-" : "\u00b1";
-        return Component.literal(prefix + sign + Math.abs(percent) + "%").withStyle(colour);
+        return Component.literal(prefix + sign + " " + Math.abs(percent) + "%").withStyle(colour);
     }
 
     /** One card's effect, e.g. {@code -80%}. */
