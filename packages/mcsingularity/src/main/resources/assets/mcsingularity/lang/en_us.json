@@ -64,7 +64,7 @@
   "gui.mcsingularity.tt.cooldown.send": "Send: %s %s",
   "gui.mcsingularity.tt.energy.creative": "Infinite (Creative Energy Cell)",
   "gui.mcsingularity.tt.energy.stored": "%s / %s",
-  "gui.mcsingularity.tt.energy.charging": "Charging: %s %s",
+  "gui.mcsingularity.tt.energy.charging": "Charging: %s",
   "gui.mcsingularity.tt.energy.buffer": "Buffer: %s / %s",
   "gui.mcsingularity.tt.energy.cells": "Cells: %s %s %s",
   "gui.mcsingularity.tt.energy.parallel": "Charging %s at once, %s each %s",

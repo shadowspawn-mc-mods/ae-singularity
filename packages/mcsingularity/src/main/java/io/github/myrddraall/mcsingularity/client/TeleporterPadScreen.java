@@ -230,9 +230,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         var lines = new ArrayList<Component>(9);
         lines.add(Component.translatable("gui.mcsingularity.energy.title"));
         lines.add(s.creative() ? line("energy.creative") : line("energy.stored", value(ae(s.stored())), ae(s.max())));
-        lines.add(line("energy.charging", value(rate(s.chargeRate())),
-                equation("buffer " + rate(s.internalRate()), Component.literal(" + cells " + rate(s.cellsRate()))
-                        .withStyle(ChatFormatting.GRAY))));
+        lines.add(line("energy.charging", value(rate(s.chargeRate()))));
         lines.add(line("energy.buffer", value(ae(s.internal())), ae(s.internalMax())));
         var kind = Component.translatable("gui.mcsingularity.tt.cell." + s.cellKind());
         lines.add(line("energy.cells", value(s.cells() + " / " + s.maxCells()), kind,
