@@ -1,5 +1,6 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -8,6 +9,7 @@ import appeng.client.gui.style.ScreenStyle;
 import appeng.core.definitions.AEItems;
 import appeng.menu.interfaces.IProgressProvider;
 import appeng.util.Platform;
+import io.github.myrddraall.mcsingularity.ae.PadStats;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
@@ -28,6 +30,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     private final BlitterWidget[] partnerBackgrounds;
     private final RedstoneModeButton sendButton;
     private final RedstoneModeButton receiveButton;
+    private final TooltipArea linkTooltip;
 
     public TeleporterPadScreen(TeleporterPadMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
@@ -50,6 +53,10 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 () -> menu.partnerCooldownMax);
         partnerEnergyBar = bar("partner_energy_bar", "energy_bar",
                 () -> percent(menu.partnerStoredEnergy, menu.partnerMaxEnergy), () -> 100);
+
+        // Over the link status under the singularity: the singularity's ID.
+        linkTooltip = new TooltipArea(60, 6);
+        widgets.add("link_status_tooltip", linkTooltip);
 
         sendButton = addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.send", () -> menu.sendMode,
                 menu::cycleSendMode));
@@ -101,11 +108,6 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         sendButton.setVisibility(redstone && menu.padMode != PadMode.RECEIVE_ONLY);
         receiveButton.setVisibility(redstone);
 
-        var freq = menu.frequency == 0 ? Component.literal("-")
-                : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
-        setTextContent("freq_this", freq);
-        setTextContent("freq_other", freq);
-        setTextHidden("freq_other", !partner);
         setTextContent("mode_this", modeText(menu.padMode, menu.range));
         setTextContent("mode_other", modeText(menu.partnerPadMode, menu.partnerRange));
         setTextHidden("mode_other", !partner);
@@ -117,12 +119,15 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         var status = Component.translatable("gui.mcsingularity.status." + lower(menu.status))
                 .withStyle(menu.status == PadStatus.LINKED ? ChatFormatting.DARK_GREEN : ChatFormatting.DARK_RED);
         setTextContent("link_status", status);
+        var id = menu.frequency == 0 ? Component.translatable("gui.mcsingularity.tt.cell.0")
+                : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
+        linkTooltip.setTooltip(List.of(Component.translatable("gui.mcsingularity.tt.link.title"), status,
+                line("link.id", id)));
 
-        cooldownBar.setTooltip(cooldownText(menu.cooldown));
-        partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown));
-        energyBar.setTooltip(energyText(menu.storedEnergy, menu.maxEnergy, menu.charging, menu.chargeRate));
-        partnerEnergyBar.setTooltip(energyText(menu.partnerStoredEnergy, menu.partnerMaxEnergy,
-                menu.partnerCharging, menu.partnerChargeRate));
+        cooldownBar.setTooltip(cooldownText(menu.cooldown, menu.cooldownMax, menu.stats));
+        partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown, menu.partnerCooldownMax, menu.partnerStats));
+        energyBar.setTooltip(energyText(menu.stats));
+        partnerEnergyBar.setTooltip(energyText(menu.partnerStats));
     }
 
     /** One line of what a side is doing; hidden when it does not apply (a receive-only pad's send). */
@@ -148,27 +153,54 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return Component.translatable("gui.mcsingularity.mode." + lower(mode), range, range, range);
     }
 
-    private static List<Component> cooldownText(int ticks) {
-        var title = Component.translatable("gui.mcsingularity.cooldown.title");
-        var value = ticks > 0
-                ? Component.translatable("gui.mcsingularity.cooldown", String.format(Locale.ROOT, "%.1f", ticks / 20.0))
-                : Component.translatable("gui.mcsingularity.ready");
-        return List.of(title, value.withStyle(ChatFormatting.GRAY));
+    // Tooltips always have the same lines, so they do not jump about as values change.
+
+    private static Component line(String key, Object... args) {
+        return Component.translatable("gui.mcsingularity.tt." + key, args).withStyle(ChatFormatting.GRAY);
     }
 
-    private static List<Component> energyText(double stored, double max, boolean charging, double rate) {
-        var title = Component.translatable("gui.mcsingularity.energy.title");
-        if (max >= Double.MAX_VALUE) {
-            return List.of(title,
-                    Component.translatable("gui.mcsingularity.energy.infinite").withStyle(ChatFormatting.GRAY));
+    private static String seconds(int ticks) {
+        return String.format(Locale.ROOT, "%.1f", Math.max(0, ticks) / 20.0);
+    }
+
+    private static String ae(double amount) {
+        return Platform.formatPower(amount, false);
+    }
+
+    private static String rate(double perTick) {
+        return Platform.formatPower(perTick, true);
+    }
+
+    private static List<Component> cooldownText(int remaining, int total, PadStats s) {
+        var lines = new ArrayList<Component>(5);
+        lines.add(Component.translatable("gui.mcsingularity.cooldown.title"));
+        lines.add(remaining > 0 ? line("cooldown.remaining", seconds(remaining), seconds(total))
+                : line("cooldown.ready", seconds(total)));
+        lines.add(line("cooldown.scan", seconds(s.scanCooldown()), seconds(s.scanCooldownBase())));
+        lines.add(line("cooldown.send", seconds(s.sendCooldown()), seconds(s.sendCooldownBase())));
+        lines.add(line("cooldown.cards", s.accelerationCards(), s.cooldownPercent()));
+        return lines;
+    }
+
+    private static List<Component> energyText(PadStats s) {
+        var lines = new ArrayList<Component>(10);
+        lines.add(Component.translatable("gui.mcsingularity.energy.title"));
+        if (s.creative()) {
+            lines.add(line("energy.creative"));
+        } else {
+            lines.add(line("energy.stored", ae(s.stored()), ae(s.max())));
         }
-        var amount = Component.translatable("gui.mcsingularity.energy", Platform.formatPower(stored, false),
-                Platform.formatPower(max, false)).withStyle(ChatFormatting.GRAY);
-        if (!charging) {
-            return List.of(title, amount);
-        }
-        return List.of(title, amount, Component.translatable("gui.mcsingularity.energy.rate",
-                Platform.formatPower(rate, true)).withStyle(ChatFormatting.GRAY));
+        lines.add(line("energy.charging", rate(s.chargeRate())));
+        lines.add(line("energy.buffer", ae(s.internal()), ae(s.internalMax()), rate(s.internalRate())));
+        var kind = Component.translatable("gui.mcsingularity.tt.cell." + s.cellKind());
+        lines.add(line("energy.cells", s.cells(), s.maxCells(), kind, ae(s.cellsCharge()), ae(s.cellsMax()),
+                rate(s.cellsRate())));
+        lines.add(line("energy.parallel", s.parallel(), rate(s.cellRate()), s.equalDistributionCards()));
+        lines.add(line("energy.capacity", s.capacityCards(), s.maxCells() - s.baseCells(), s.baseCells()));
+        lines.add(line("energy.costs", ae(s.scanCost()), ae(s.sendCost()), ae(s.receiveCost())));
+        lines.add(line("energy.costs_base", ae(s.scanCostBase()), ae(s.sendCostBase()), ae(s.receiveCostBase())));
+        lines.add(line("energy.cards", s.energyCards(), s.energyPercent(), s.accelerationCards(), s.speedPercent()));
+        return lines;
     }
 
     private static int percent(double stored, double max) {

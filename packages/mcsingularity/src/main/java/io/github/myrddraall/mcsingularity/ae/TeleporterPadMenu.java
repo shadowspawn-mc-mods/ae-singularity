@@ -67,6 +67,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public PadActivity sendActivity = PadActivity.NONE;
     @GuiSync(23)
     public PadActivity receiveActivity = PadActivity.ACTIVE;
+    @GuiSync(24)
+    public PadStats stats = PadStats.EMPTY;
 
     // The partner pad, while one is paired with this pad.
     @GuiSync(30)
@@ -91,6 +93,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public PadActivity partnerSendActivity = PadActivity.NONE;
     @GuiSync(40)
     public PadActivity partnerReceiveActivity = PadActivity.ACTIVE;
+    @GuiSync(41)
+    public PadStats partnerStats = PadStats.EMPTY;
 
     /**
      * Copies of the partner's mode component and energy cell, for display only. Created in
@@ -171,6 +175,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
 
             var partner = host.getPartner();
             hasPartner = partner != null;
+            stats = host.getStats(partner);
             if (partner != null) {
                 partnerPadMode = partner.getPadMode();
                 partnerRange = partner.getRange();
@@ -182,6 +187,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
                 partnerChargeRate = partner.getChargeRate();
                 partnerSendActivity = partner.getSendActivity();
                 partnerReceiveActivity = partner.getReceiveActivity();
+                partnerStats = partner.getStats(host);
             }
             mirror(0, partner == null ? ItemStack.EMPTY : partner.getModeInventory().getStackInSlot(0));
             mirror(1, partner == null ? ItemStack.EMPTY : partner.getEnergyInventory().getStackInSlot(0));

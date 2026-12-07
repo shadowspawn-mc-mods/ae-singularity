@@ -12,6 +12,8 @@
     "slot_bg": { "texture": "guis/mcsingularity/quantum_teleporter.png", "srcRect": [180, 18, 18, 19] }
   },
   "slots": {
+    "PLAYER_INVENTORY": { "left": 8, "bottom": 82, "grid": "BREAK_AFTER_9COLS" },
+    "PLAYER_HOTBAR": { "left": 8, "bottom": 24, "grid": "HORIZONTAL" },
     "MCSINGULARITY_SINGULARITY": { "left": 80, "top": 40 },
     "MCSINGULARITY_MODE": { "left": 30, "top": 16 },
     "MCSINGULARITY_ENERGY": { "left": 50, "top": 16 },
@@ -30,9 +32,14 @@
     "partner_energy_slot_bg": { "left": 109, "top": 14 },
     "partner_storage_slot_bg": { "left": 129, "top": 14 },
     "partner_cooldown_bar_bg": { "left": 147, "top": 15 },
-    "partner_cooldown_bar": { "left": 147, "top": 15 }
+    "partner_cooldown_bar": { "left": 147, "top": 15 },
+    "link_status_tooltip": { "left": 58, "top": 59, "width": 60, "height": 6 }
   },
   "text": {
+    "player_inventory_title": {
+      "text": { "translate": "container.inventory" },
+      "position": { "left": 8, "bottom": 94 }
+    },
     "dialog_title": {
       "text": { "translate": "item.mcsingularity.teleporter_pad" },
       "position": { "left": 8, "top": 3 }
@@ -43,8 +50,6 @@
     "receive_this": { "position": { "left": 41, "top": 55 }, "scale": 0.5, "align": "CENTER" },
     "send_other": { "position": { "left": 135, "top": 50 }, "scale": 0.5, "align": "CENTER" },
     "receive_other": { "position": { "left": 135, "top": 55 }, "scale": 0.5, "align": "CENTER" },
-    "freq_this": { "position": { "left": 41, "top": 61 }, "scale": 0.5, "align": "CENTER" },
-    "freq_other": { "position": { "left": 135, "top": 61 }, "scale": 0.5, "align": "CENTER" },
     "link_status": { "position": { "left": 88, "top": 61 }, "scale": 0.5, "align": "CENTER" }
   }
 }

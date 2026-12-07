@@ -446,6 +446,55 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return cellRate() * parallel;
     }
 
+    /**
+     * What the pad screen shows about this pad. Receive cost is for arrivals from {@code partner}'s
+     * area, or from an area this pad's size with no partner.
+     */
+    public PadStats getStats(@Nullable TeleporterPadPart partner) {
+        var b = PadStats.builder();
+        boolean creative = hasCreativeCell();
+        boolean online = isOnline();
+        var stack = energyInv.getStackInSlot(0);
+        int kind = AEBlocks.CREATIVE_ENERGY_CELL.is(stack) ? 3 : AEBlocks.DENSE_ENERGY_CELL.is(stack) ? 2
+                : AEBlocks.ENERGY_CELL.is(stack) ? 1 : 0;
+        var upgrades = getUpgrades();
+        int accel = getAccelerationCards();
+        int energyCards = getEnergyCards();
+        int capacity = upgrades.getInstalledUpgrades(AEItems.CAPACITY_CARD);
+        int equal = upgrades.getInstalledUpgrades(AEItems.EQUAL_DISTRIBUTION_CARD);
+        int cells = creative ? 0 : stack.getCount();
+
+        b.creative(creative).energy(getStoredEnergy(), getMaxEnergy());
+        b.internal(creative ? 0 : internalCharge, internalMax(),
+                !creative && online && internalCharge < internalMax() ? internalRate() : 0);
+        b.cells(cells, getMaxEnergyCells(), Config.SPEC.isLoaded() ? Config.BASE_ENERGY_CELLS.get() : 1, kind);
+        b.cellsEnergy(creative ? 0 : externalCharge(), creative ? 0 : externalMax(), cellRate(),
+                LinkRules.parallelCells(cells, equal),
+                !creative && online && externalCharge() < externalMax() ? cellsRate() : 0);
+        b.cards(accel, energyCards, capacity, equal);
+
+        if (Config.SPEC.isLoaded()) {
+            int scan = Config.SCAN_COOLDOWN.get();
+            int send = Config.SEND_COOLDOWN.get();
+            b.cooldowns(scan, PadGridService.cooldown(scan, this), send, PadGridService.cooldown(send, this));
+            var costs = PadGridService.costs();
+            var me = PadGridService.side(this);
+            var plain = new LinkRules.Side(getRange(), 0, 0);
+            int senderRange = partner != null ? partner.getRange() : getRange();
+            var sender = new LinkRules.Side(senderRange, 0, 0);
+            b.costs(LinkRules.scanCost(costs, me),
+                    LinkRules.transferCosts(costs, me, true, plain, false)[0],
+                    LinkRules.transferCosts(costs, sender, true, me, false)[1],
+                    LinkRules.scanCost(costs, plain),
+                    LinkRules.transferCosts(costs, plain, true, plain, false)[0],
+                    LinkRules.transferCosts(costs, sender, true, plain, false)[1]);
+            b.percents((int) Math.round(accel * Config.SPEED_CARD_COST_INCREASE.get() * 100),
+                    (int) Math.round(Math.min(1, energyCards * Config.ENERGY_CARD_DISCOUNT.get()) * 100),
+                    (int) Math.round(Math.min(1, accel * Config.COOLDOWN_REDUCTION_PER_CARD.get()) * 100));
+        }
+        return b.build();
+    }
+
     /** AE drawn from the grid per tick while charging: the internal buffer and the cells, if not full. */
     public double getChargeRate() {
         if (hasCreativeCell()) {

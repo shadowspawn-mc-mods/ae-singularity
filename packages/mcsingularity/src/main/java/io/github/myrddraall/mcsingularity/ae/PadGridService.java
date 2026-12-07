@@ -227,20 +227,20 @@ public final class PadGridService implements IGridServiceProvider {
         b.startCooldown(bSends ? cooldown(Config.SEND_COOLDOWN.get(), b) : scanB);
     }
 
-    private static LinkRules.Costs costs() {
+    static LinkRules.Costs costs() {
         return new LinkRules.Costs(Config.SCAN_COST.get(), Config.SEND_COST.get(), Config.RECEIVE_COST.get(),
                 Config.COST_EXPONENT.get(), Config.SPEED_CARD_COST_INCREASE.get(), Config.ENERGY_CARD_DISCOUNT.get());
     }
 
-    private static long scanCost(TeleporterPadPart pad) {
+    static long scanCost(TeleporterPadPart pad) {
         return LinkRules.scanCost(costs(), side(pad));
     }
 
-    private static LinkRules.Side side(TeleporterPadPart pad) {
+    static LinkRules.Side side(TeleporterPadPart pad) {
         return new LinkRules.Side(pad.getRange(), pad.getAccelerationCards(), pad.getEnergyCards());
     }
 
-    private static int cooldown(int base, TeleporterPadPart pad) {
+    static int cooldown(int base, TeleporterPadPart pad) {
         return LinkRules.cooldown(base, pad.getAccelerationCards(), Config.COOLDOWN_REDUCTION_PER_CARD.get());
     }
 }
