@@ -171,35 +171,62 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return Platform.formatPower(perTick, true);
     }
 
+    /** {@code ×N%}: green when it helps, red when it hurts, dark gray at 100%. */
+    private static Component factor(int percent, boolean lowerIsBetter) {
+        var colour = percent == 100 ? ChatFormatting.DARK_GRAY
+                : (percent < 100) == lowerIsBetter ? ChatFormatting.GREEN : ChatFormatting.RED;
+        return Component.literal(" \u00d7 " + percent + "%").withStyle(colour);
+    }
+
+    /** {@code +N}: green when above 0, dark gray otherwise. */
+    private static Component bonus(int amount) {
+        return Component.literal(" + " + amount).withStyle(amount > 0 ? ChatFormatting.GREEN : ChatFormatting.DARK_GRAY);
+    }
+
+    /** {@code (base parts...)}: the base in gray, each part as given. */
+    private static Component equation(String base, Component... parts) {
+        var eq = Component.literal("(" + base).withStyle(ChatFormatting.GRAY);
+        for (var part : parts) {
+            eq.append(part);
+        }
+        return eq.append(Component.literal(")").withStyle(ChatFormatting.GRAY));
+    }
+
+    private static Component value(String text) {
+        return Component.literal(text).withStyle(ChatFormatting.WHITE);
+    }
+
     private static List<Component> cooldownText(int remaining, int total, PadStats s) {
-        var lines = new ArrayList<Component>(5);
+        var lines = new ArrayList<Component>(4);
+        var cooldown = factor(100 - s.cooldownPercent(), true);
         lines.add(Component.translatable("gui.mcsingularity.cooldown.title"));
-        lines.add(remaining > 0 ? line("cooldown.remaining", seconds(remaining), seconds(total))
-                : line("cooldown.ready", seconds(total)));
-        lines.add(line("cooldown.scan", seconds(s.scanCooldown()), seconds(s.scanCooldownBase())));
-        lines.add(line("cooldown.send", seconds(s.sendCooldown()), seconds(s.sendCooldownBase())));
-        lines.add(line("cooldown.cards", s.accelerationCards(), s.cooldownPercent()));
+        lines.add(remaining > 0 ? line("cooldown.remaining", value(seconds(remaining) + "s"), seconds(total) + "s")
+                : line("cooldown.ready", seconds(total) + "s"));
+        lines.add(line("cooldown.scan", value(seconds(s.scanCooldown()) + "s"),
+                equation(seconds(s.scanCooldownBase()) + "s", cooldown)));
+        lines.add(line("cooldown.send", value(seconds(s.sendCooldown()) + "s"),
+                equation(seconds(s.sendCooldownBase()) + "s", cooldown)));
         return lines;
     }
 
     private static List<Component> energyText(PadStats s) {
-        var lines = new ArrayList<Component>(10);
+        var lines = new ArrayList<Component>(9);
         lines.add(Component.translatable("gui.mcsingularity.energy.title"));
-        if (s.creative()) {
-            lines.add(line("energy.creative"));
-        } else {
-            lines.add(line("energy.stored", ae(s.stored()), ae(s.max())));
-        }
-        lines.add(line("energy.charging", rate(s.chargeRate())));
-        lines.add(line("energy.buffer", ae(s.internal()), ae(s.internalMax()), rate(s.internalRate())));
+        lines.add(s.creative() ? line("energy.creative") : line("energy.stored", value(ae(s.stored())), ae(s.max())));
+        lines.add(line("energy.charging", value(rate(s.chargeRate())),
+                equation("buffer " + rate(s.internalRate()), Component.literal(" + cells " + rate(s.cellsRate()))
+                        .withStyle(ChatFormatting.GRAY))));
+        lines.add(line("energy.buffer", value(ae(s.internal())), ae(s.internalMax())));
         var kind = Component.translatable("gui.mcsingularity.tt.cell." + s.cellKind());
-        lines.add(line("energy.cells", s.cells(), s.maxCells(), kind, ae(s.cellsCharge()), ae(s.cellsMax()),
-                rate(s.cellsRate())));
-        lines.add(line("energy.parallel", s.parallel(), rate(s.cellRate()), s.equalDistributionCards()));
-        lines.add(line("energy.capacity", s.capacityCards(), s.maxCells() - s.baseCells(), s.baseCells()));
-        lines.add(line("energy.costs", ae(s.scanCost()), ae(s.sendCost()), ae(s.receiveCost())));
-        lines.add(line("energy.costs_base", ae(s.scanCostBase()), ae(s.sendCostBase()), ae(s.receiveCostBase())));
-        lines.add(line("energy.cards", s.energyCards(), s.energyPercent(), s.accelerationCards(), s.speedPercent()));
+        lines.add(line("energy.cells", value(s.cells() + " / " + s.maxCells()), kind,
+                equation(String.valueOf(s.baseCells()), bonus(s.maxCells() - s.baseCells()))));
+        lines.add(line("energy.parallel", value(String.valueOf(s.parallel())), rate(s.cellRate()),
+                equation("1", bonus(Math.max(0, s.parallel() - 1)))));
+        var speed = factor(100 + s.speedPercent(), true);
+        var energy = factor(100 - s.energyPercent(), true);
+        lines.add(line("energy.scan", value(ae(s.scanCost())), equation(ae(s.scanCostBase()), speed, energy)));
+        lines.add(line("energy.send", value(ae(s.sendCost())), equation(ae(s.sendCostBase()), speed, energy)));
+        lines.add(line("energy.receive", value(ae(s.receiveCost())), equation(ae(s.receiveCostBase()), energy)));
         return lines;
     }
 
