@@ -187,7 +187,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     /** {@code = +5%}: the real change from {@code base} to {@code result}, coloured as a buff or a nerf. */
     private static Component net(double result, double base, boolean lowerIsBetter) {
         int percent = base > 0 ? (int) Math.round((result / base - 1) * 100) : 0;
-        return change(percent, lowerIsBetter, " = ");
+        return Component.literal(" =").withStyle(ChatFormatting.GRAY).append(change(percent, lowerIsBetter, " "));
     }
 
     /** {@code +N}: green when above 0, dark gray otherwise. */
