@@ -64,10 +64,10 @@
   "gui.mcsingularity.tt.cooldown.send": "Send: %s %s",
   "gui.mcsingularity.tt.energy.creative": "Infinite (Creative Energy Cell)",
   "gui.mcsingularity.tt.energy.stored": "%s / %s",
-  "gui.mcsingularity.tt.energy.charging": "Charging: %s",
+  "gui.mcsingularity.tt.energy.charging": "Charging: %s %s",
   "gui.mcsingularity.tt.energy.buffer": "Buffer: %s / %s",
   "gui.mcsingularity.tt.energy.cells": "Cells: %s %s %s",
-  "gui.mcsingularity.tt.energy.parallel": "Charging %s at once, %s each %s",
+  "gui.mcsingularity.tt.energy.parallel": "Cells in parallel: %s %s",
   "gui.mcsingularity.tt.cell.0": "(none)",
   "gui.mcsingularity.tt.cell.1": "Energy Cell",
   "gui.mcsingularity.tt.cell.2": "Dense Energy Cell",
@@ -76,5 +76,6 @@
   "gui.mcsingularity.tt.link.id": "Singularity ID: %s",
   "gui.mcsingularity.tt.energy.scan": "Scan: %s %s",
   "gui.mcsingularity.tt.energy.send": "Send: %s %s",
-  "gui.mcsingularity.tt.energy.receive": "Receive: %s %s"
+  "gui.mcsingularity.tt.energy.receive": "Receive: %s %s",
+  "gui.mcsingularity.tt.no_cells": "(no cells)"
 }
