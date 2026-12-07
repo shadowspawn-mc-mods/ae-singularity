@@ -171,11 +171,23 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return Platform.formatPower(perTick, true);
     }
 
-    /** {@code ×N%}: green when it helps, red when it hurts, dark gray at 100%. */
-    private static Component factor(int percent, boolean lowerIsBetter) {
-        var colour = percent == 100 ? ChatFormatting.DARK_GRAY
-                : (percent < 100) == lowerIsBetter ? ChatFormatting.GREEN : ChatFormatting.RED;
-        return Component.literal(" \u00d7 " + percent + "%").withStyle(colour);
+    /** A signed percent change: green when it helps, red when it hurts, dark gray at 0. */
+    private static Component change(int percent, boolean lowerIsBetter, String prefix) {
+        var colour = percent == 0 ? ChatFormatting.DARK_GRAY
+                : (percent < 0) == lowerIsBetter ? ChatFormatting.GREEN : ChatFormatting.RED;
+        String sign = percent > 0 ? "+" : percent < 0 ? "-" : "\u00b1";
+        return Component.literal(prefix + sign + Math.abs(percent) + "%").withStyle(colour);
+    }
+
+    /** One card's effect, e.g. {@code -80%}. */
+    private static Component change(int percent, boolean lowerIsBetter) {
+        return change(percent, lowerIsBetter, " ");
+    }
+
+    /** {@code = +5%}: the real change from {@code base} to {@code result}, coloured as a buff or a nerf. */
+    private static Component net(double result, double base, boolean lowerIsBetter) {
+        int percent = base > 0 ? (int) Math.round((result / base - 1) * 100) : 0;
+        return change(percent, lowerIsBetter, " = ");
     }
 
     /** {@code +N}: green when above 0, dark gray otherwise. */
@@ -198,14 +210,16 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
 
     private static List<Component> cooldownText(int remaining, int total, PadStats s) {
         var lines = new ArrayList<Component>(4);
-        var cooldown = factor(100 - s.cooldownPercent(), true);
+        var cooldown = change(-s.cooldownPercent(), true);
         lines.add(Component.translatable("gui.mcsingularity.cooldown.title"));
         lines.add(remaining > 0 ? line("cooldown.remaining", value(seconds(remaining) + "s"), seconds(total) + "s")
                 : line("cooldown.ready", seconds(total) + "s"));
         lines.add(line("cooldown.scan", value(seconds(s.scanCooldown()) + "s"),
-                equation(seconds(s.scanCooldownBase()) + "s", cooldown)));
+                equation(seconds(s.scanCooldownBase()) + "s", cooldown,
+                        net(s.scanCooldown(), s.scanCooldownBase(), true))));
         lines.add(line("cooldown.send", value(seconds(s.sendCooldown()) + "s"),
-                equation(seconds(s.sendCooldownBase()) + "s", cooldown)));
+                equation(seconds(s.sendCooldownBase()) + "s", cooldown,
+                        net(s.sendCooldown(), s.sendCooldownBase(), true))));
         return lines;
     }
 
@@ -222,11 +236,14 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 equation(String.valueOf(s.baseCells()), bonus(s.maxCells() - s.baseCells()))));
         lines.add(line("energy.parallel", value(String.valueOf(s.parallel())), rate(s.cellRate()),
                 equation("1", bonus(Math.max(0, s.parallel() - 1)))));
-        var speed = factor(100 + s.speedPercent(), true);
-        var energy = factor(100 - s.energyPercent(), true);
-        lines.add(line("energy.scan", value(ae(s.scanCost())), equation(ae(s.scanCostBase()), speed, energy)));
-        lines.add(line("energy.send", value(ae(s.sendCost())), equation(ae(s.sendCostBase()), speed, energy)));
-        lines.add(line("energy.receive", value(ae(s.receiveCost())), equation(ae(s.receiveCostBase()), energy)));
+        var speed = change(s.speedPercent(), true);
+        var energy = change(-s.energyPercent(), true);
+        lines.add(line("energy.scan", value(ae(s.scanCost())), equation(ae(s.scanCostBase()), speed, energy,
+                net(s.scanCost(), s.scanCostBase(), true))));
+        lines.add(line("energy.send", value(ae(s.sendCost())), equation(ae(s.sendCostBase()), speed, energy,
+                net(s.sendCost(), s.sendCostBase(), true))));
+        lines.add(line("energy.receive", value(ae(s.receiveCost())), equation(ae(s.receiveCostBase()), energy,
+                net(s.receiveCost(), s.receiveCostBase(), true))));
         return lines;
     }
 
