@@ -171,12 +171,15 @@ Tracking where each singularity is breaks into three parts.
 
 Phase 1 status (branch `feature/phase-1-pad`):
 - [x] `core` rules with JUnit tests (area, transfer mapping, link modes, cost, cooldown, redstone)
-- [x] `TeleporterPadPart`: singularity / mode / energy-cell slots, 5 upgrade slots (up to 4 Acceleration and 4 Energy Cards), grid charging, NBT
+- [x] `TeleporterPadPart`: singularity / mode / energy-cell slots, 5 upgrade slots (up to 4 Acceleration and 4 Energy Cards, 1 Redstone Card), grid charging, NBT
 - [x] `PadGridService`: pairs by singularity frequency per grid; statuses; one-way, two-way and receive-only
-- [x] Menu and screen: placeholder layout on AE2 textures; send/receive redstone mode buttons
-- [x] GameTests: one-way, receive-only, two-way swap, missing/extra partner statuses, separate networks don't link, Memory Card (creative and survival)
+- [x] Menu and screen: the old mod's layout and texture (this pad left, partner view-only right, singularity centre), vertical energy/cooldown bars with tooltips, frequency, mode and link status; redstone mode buttons in the left toolbar, shown only with a Redstone Card
+- [x] Redstone: modes apply only with a Redstone Card; pulse mode arms on a rising edge, fires once as soon as the pad can, then waits for the next off-to-on
+- [x] Teleportation sickness (one custom effect, no vanilla nausea): each teleport sets it to full length (200 t) with teleport immunity for the first 100 t; +1 level per teleport while sick, up to V; wears off a level at a time without new immunity; slows from level III (-15%/level); blocks pearls, chorus fruit and endermen while immune (portals optional, commands never); items get the immunity via entity data. Client: camera sway (mostly roll) and FOV warp doubling per level (0.375-6 deg, 0.3-5%), blindness flashes from IV (frequent at V), icon with a Roman-numeral level that turns green when immunity ends. All configurable.
+- [x] GameTests (16): one-way, receive-only, two-way swap and bounce-back, statuses, separate networks don't link, Memory Card (creative and survival), menu slots, sickness (immunity, items, other teleports, slowness, wear-off), Redstone Card gating, pulse mode
 - [x] Memory Card: copies redstone modes, upgrade cards (AE2), mode component and energy cell (taken from the player's inventory in survival). Never copies the singularity.
-- [ ] Hand test in the dev client: player teleport and the GUI (GameTests cover mobs only)
+- [x] Hand test in the dev client: player teleport, GUI, Redstone Card modes incl. pulse, sickness
+- [x] Dev: `./gradlew runClient -PquickPlay="New World"` joins a world on launch
 - Changes from the old mod: the cooldown applies the per-card reduction once (the old formula multiplied it by range³); a one-way move on a two-way link is charged the one-way price.
 
 **Phase 2: Cross-dimension and quantum bridges**
