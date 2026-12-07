@@ -279,15 +279,13 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         lines.add(line("energy.charging", value(rate(s.chargeRate())), streams(s.chargeRate(), s.unitRate())));
         lines.add(line("energy.max_rate", value(rate(s.maxRate())), streams(s.maxRate(), s.unitRate())));
         // The internal buffer is just one more cell (weaker with no cells inserted).
-        var kind = s.cells() > 0 ? Component.literal(" ").append(Component.translatable(
-                "gui.mcsingularity.tt.cell." + s.cellKind())) : Component.empty();
         // The internal cell is the base; the bracket is what the energy slot adds on top.
         var cellsEq = s.maxCells() > 0
                 ? Component.literal("(").withStyle(ChatFormatting.GRAY)
                         .append(Component.literal("+ " + cells(s.maxCells())).withStyle(ChatFormatting.GREEN))
                         .append(Component.literal(")").withStyle(ChatFormatting.GRAY))
                 : Component.empty();
-        lines.add(line("energy.cells", value((1 + s.cells()) + " / " + cells(1 + s.maxCells())), kind, cellsEq));
+        lines.add(line("energy.cells", value((1 + s.cells()) + " / " + (1 + s.maxCells())), cellsEq));
         int extraParallel = Math.max(0, s.parallel() - 1);
         lines.add(line("energy.parallel", value(cells(s.parallel())), extraParallel > 0
                 ? equation(cells(1), Component.literal(" + " + cells(extraParallel)).withStyle(ChatFormatting.GREEN))
