@@ -278,14 +278,15 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         // The buffer counts as one cell: a rate = one cell's rate x the cells charging.
         lines.add(line("energy.charging", value(rate(s.chargeRate())), streams(s.chargeRate(), s.unitRate())));
         lines.add(line("energy.max_rate", value(rate(s.maxRate())), streams(s.maxRate(), s.unitRate())));
-        lines.add(line("energy.buffer", value(ae(s.internal())), ae(s.internalMax())));
-
+        // The internal buffer is just one more cell (weaker with no cells inserted).
         var kind = s.cells() > 0 ? Component.literal(" ").append(Component.translatable(
                 "gui.mcsingularity.tt.cell." + s.cellKind())) : Component.empty();
         int extraCells = s.maxCells() - s.baseCells();
-        lines.add(line("energy.cells", value(s.cells() + " / " + cells(s.maxCells())), kind, extraCells > 0
-                ? equation(cells(s.baseCells()), Component.literal(" + " + cells(extraCells)).withStyle(ChatFormatting.GREEN))
-                : Component.empty()));
+        var cellsEq = equation(Component.translatable("gui.mcsingularity.tt.cells.internal").getString(),
+                Component.literal(" + " + cells(s.baseCells())).withStyle(ChatFormatting.GRAY),
+                extraCells > 0 ? Component.literal(" + " + cells(extraCells)).withStyle(ChatFormatting.GREEN)
+                        : Component.empty());
+        lines.add(line("energy.cells", value((1 + s.cells()) + " / " + cells(1 + s.maxCells())), kind, cellsEq));
         int extraParallel = Math.max(0, s.parallel() - 1);
         lines.add(line("energy.parallel", value(cells(s.parallel())), extraParallel > 0
                 ? equation(cells(1), Component.literal(" + " + cells(extraParallel)).withStyle(ChatFormatting.GREEN))

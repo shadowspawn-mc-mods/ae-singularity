@@ -19,7 +19,7 @@
   "gui.mcsingularity.slot.mode": "Cell Component",
   "gui.mcsingularity.slot.mode.hint": "Empty: receive only. 1k-256k: send entities (area 1-9). Spatial: swap space",
   "gui.mcsingularity.slot.energy": "Energy Cell",
-  "gui.mcsingularity.slot.energy.hint": "Optional extra energy buffer for the pad",
+  "gui.mcsingularity.slot.energy.hint": "Each adds a cell; the internal cell matches their kind",
   "gui.mcsingularity.send.title": "Send Mode",
   "gui.mcsingularity.send.ignore": "Scan continuously",
   "gui.mcsingularity.send.high_signal": "Scan with signal",
@@ -65,7 +65,6 @@
   "gui.mcsingularity.tt.energy.creative": "Infinite (Creative Energy Cell)",
   "gui.mcsingularity.tt.energy.stored": "%s / %s",
   "gui.mcsingularity.tt.energy.charging": "Charging: %s %s",
-  "gui.mcsingularity.tt.energy.buffer": "Buffer: %s / %s",
   "gui.mcsingularity.tt.energy.cells": "Cells: %s%s %s",
   "gui.mcsingularity.tt.energy.parallel": "Cells in parallel: %s %s",
   "gui.mcsingularity.tt.cell.0": "(none)",
@@ -79,5 +78,6 @@
   "gui.mcsingularity.tt.energy.receive": "Receive: %s %s",
   "gui.mcsingularity.tt.energy.max_rate": "Max input: %s %s",
   "gui.mcsingularity.tt.cells.one": "%s cell",
-  "gui.mcsingularity.tt.cells": "%s cells"
+  "gui.mcsingularity.tt.cells": "%s cells",
+  "gui.mcsingularity.tt.cells.internal": "1 internal cell"
 }
