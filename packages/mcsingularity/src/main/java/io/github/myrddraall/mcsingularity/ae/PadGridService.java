@@ -140,7 +140,7 @@ public final class PadGridService implements IGridServiceProvider {
      * Both pads are in {@code level} (checked by {@link #tickPair}).
      *
      * <p>Whenever the sender is ready it scans once. Entities found are teleported at once and the
-     * pads take their send/receive cooldowns. A scan that teleports nothing (nothing there, or the
+     * sender takes the send cooldown; receiving never has a cooldown. A scan that teleports nothing (nothing there, or the
      * partner cannot receive, or either pad cannot pay) takes only the scan cooldown.
      */
     private void trySend(ServerLevel level, TeleporterPadPart from, TeleporterPadPart to) {
@@ -168,7 +168,6 @@ public final class PadGridService implements IGridServiceProvider {
         from.pay(cost[0]);
         to.pay(cost[1]);
         from.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), from));
-        to.startCooldown(cooldown(Config.RECEIVE_COOLDOWN.get(), to));
     }
 
     /**

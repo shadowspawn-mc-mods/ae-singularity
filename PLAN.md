@@ -43,7 +43,7 @@ Behaviour to keep:
   - The pad charges an internal buffer plus the energy cell from the grid at `chargeRate × (1 + accel cards × reduction)`.
   - Cost is `cost × range³ × max(0, 1 − energyCards × 0.25)`.
   - Both ends must be able to pay before anything moves.
-- **Cooldowns.** Separate scan, send, receive and spatial cooldowns. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.
+- **Cooldowns.** Scan, send and spatial cooldowns; a cooldown only holds back the pad's own scans, receiving never has one. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.
 - **Redstone.** The send mode can be IGNORE, HIGH, LOW or PULSE; PULSE latches a pending pulse. The receive mode can be IGNORE, HIGH or LOW.
 - **Teleport mechanics.**
   - Passengers are handled: the vehicle is teleported first and riders remount.

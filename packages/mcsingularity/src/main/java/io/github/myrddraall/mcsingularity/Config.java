@@ -26,9 +26,6 @@ public final class Config {
     public static final ModConfigSpec.IntValue SEND_COOLDOWN = B
             .comment("Base send cooldown in ticks")
             .defineInRange("sendCooldown", 40, 0, Integer.MAX_VALUE);
-    public static final ModConfigSpec.IntValue RECEIVE_COOLDOWN = B
-            .comment("Base receive cooldown in ticks")
-            .defineInRange("receiveCooldown", 10, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SPATIAL_COOLDOWN = B
             .comment("Base spatial swap cooldown in ticks")
             .defineInRange("spatialCooldown", 200, 0, Integer.MAX_VALUE);

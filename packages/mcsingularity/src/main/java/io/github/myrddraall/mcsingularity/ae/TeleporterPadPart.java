@@ -175,7 +175,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     public boolean canReceive() {
-        return cooldown <= 0 && effectiveReceiveMode().allows(hasRedstoneSignal(), pendingReceivePulse);
+        // Receiving never has a cooldown: a pad's cooldown only holds back its own scans.
+        return effectiveReceiveMode().allows(hasRedstoneSignal(), pendingReceivePulse);
     }
 
     /** What sending does right now: NONE for a receive-only pad, else from the effective mode. */

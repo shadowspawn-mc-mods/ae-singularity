@@ -525,6 +525,32 @@ public final class TeleporterPadTests {
         });
     }
 
+    /**
+     * Receiving never has a cooldown: B sends too, so it is on its own scan cooldown most of the
+     * time, yet one pulse lets A's next scan through.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void receivingIgnoresCooldown(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 72L, AEItems.CELL_COMPONENT_1K);
+        var b = placePad(helper, 8, 72L, AEItems.CELL_COMPONENT_1K);
+        b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < 3; i++) {
+            b.cycleReceiveMode(); // -> PULSE; B still sends continuously
+        }
+        b.startCooldown(7); // B's scan clock out of step with A's, as happens in play
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        helper.runAfterDelay(37, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+            helper.setBlock(new BlockPos(8, 1, 3), Blocks.REDSTONE_BLOCK);
+        });
+        // A scans within one scan cooldown of the pulse, whatever B's own cooldown is doing.
+        helper.runAfterDelay(37 + Config.SCAN_COOLDOWN.get() + 3, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = EMPTY)
     public static void memoryCardCopiesSettingsButNeverTheSingularity(GameTestHelper helper) {
         buildNetwork(helper);
