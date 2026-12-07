@@ -207,6 +207,15 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return eq.append(Component.literal(")").withStyle(ChatFormatting.GRAY));
     }
 
+    /** {@code (800 AE/t × 5)}, or nothing when the rate is 0. */
+    private static Component streams(double total, double unit) {
+        if (total <= 0 || unit <= 0) {
+            return Component.empty();
+        }
+        int count = (int) Math.round(total / unit);
+        return equation(rate(unit), Component.literal(" \u00d7 " + count).withStyle(ChatFormatting.GRAY));
+    }
+
     private static Component value(String text) {
         return Component.literal(text).withStyle(ChatFormatting.WHITE);
     }
@@ -230,18 +239,15 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         var lines = new ArrayList<Component>(9);
         lines.add(Component.translatable("gui.mcsingularity.energy.title"));
         lines.add(s.creative() ? line("energy.creative") : line("energy.stored", value(ae(s.stored())), ae(s.max())));
-        // The buffer counts as one cell: total = one cell's rate x everything charging now.
-        double unit = s.cellRate() > 0 ? s.cellRate() : s.internalRate();
-        int charging = unit > 0 ? (int) Math.round(s.chargeRate() / unit) : 0;
-        lines.add(line("energy.charging", value(rate(s.chargeRate())),
-                equation(rate(unit), Component.literal(" \u00d7 " + charging).withStyle(ChatFormatting.GRAY))));
+        // The buffer counts as one cell: a rate = one cell's rate x the streams. No brackets for 0.
+        lines.add(line("energy.charging", value(rate(s.chargeRate())), streams(s.chargeRate(), s.unitRate())));
+        lines.add(line("energy.max_rate", value(rate(s.maxRate())), streams(s.maxRate(), s.unitRate())));
         lines.add(line("energy.buffer", value(ae(s.internal())), ae(s.internalMax())));
         var kind = Component.translatable("gui.mcsingularity.tt.cell." + s.cellKind());
         lines.add(line("energy.cells", value(s.cells() + " / " + s.maxCells()), kind,
                 equation(String.valueOf(s.baseCells()), bonus(s.maxCells() - s.baseCells()))));
-        lines.add(line("energy.parallel", value(String.valueOf(s.parallel())), s.cells() > 0
-                ? equation("1", bonus(Math.max(0, s.parallel() - 1)))
-                : Component.translatable("gui.mcsingularity.tt.no_cells").withStyle(ChatFormatting.DARK_GRAY)));
+        lines.add(line("energy.parallel", value(String.valueOf(s.parallel())),
+                s.cells() > 0 ? equation("1", bonus(Math.max(0, s.parallel() - 1))) : Component.empty()));
         var speed = change(s.speedPercent(), true);
         var energy = change(-s.energyPercent(), true);
         lines.add(line("energy.scan", value(ae(s.scanCost())), equation(ae(s.scanCostBase()), speed, energy,

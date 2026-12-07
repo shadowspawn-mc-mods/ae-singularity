@@ -472,6 +472,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
                 LinkRules.parallelCells(cells, equal),
                 !creative && online && externalCharge() < externalMax() ? cellsRate() : 0);
         b.cards(accel, energyCards, capacity, equal);
+        if (!creative) {
+            b.rates(cells > 0 ? cellRate() : internalRate(), internalRate() + cellsRate());
+        }
 
         if (Config.SPEC.isLoaded()) {
             int scan = Config.SCAN_COOLDOWN.get();

@@ -77,5 +77,5 @@
   "gui.mcsingularity.tt.energy.scan": "Scan: %s %s",
   "gui.mcsingularity.tt.energy.send": "Send: %s %s",
   "gui.mcsingularity.tt.energy.receive": "Receive: %s %s",
-  "gui.mcsingularity.tt.no_cells": "(no cells)"
+  "gui.mcsingularity.tt.energy.max_rate": "Max charge rate: %s %s"
 }
