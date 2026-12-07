@@ -14,6 +14,7 @@ import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.Config;
+import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
@@ -605,6 +606,21 @@ public final class TeleporterPadTests {
         pad.getUpgrades().insertItem(1, AEItems.EQUAL_DISTRIBUTION_CARD.stack(3), false);
         helper.assertTrue(pad.getChargeRate() == Math.max(base, cell) + 4 * cell, "4 cells, 3 cards: " + pad.getChargeRate());
         helper.succeed();
+    }
+
+    /** Acceleration Cards shorten the scan cooldown as well as the send cooldown. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void accelerationCardsShortenScanCooldown(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 76L, AEItems.CELL_COMPONENT_1K);
+        a.getUpgrades().insertItem(0, AEItems.SPEED_CARD.stack(2), false);
+        placePad(helper, 8, 76L, null);
+        int expected = LinkRules.cooldown(Config.SCAN_COOLDOWN.get(), 2, Config.COOLDOWN_REDUCTION_PER_CARD.get());
+        helper.runAfterDelay(30, () -> {
+            helper.assertTrue(expected < Config.SCAN_COOLDOWN.get(), "test needs a reduction: " + expected);
+            helper.assertTrue(a.getCooldownMax() == expected, "scan cooldown " + a.getCooldownMax() + ", want " + expected);
+            helper.succeed();
+        });
     }
 
     @GameTest(template = EMPTY)

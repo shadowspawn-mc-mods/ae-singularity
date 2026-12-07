@@ -162,7 +162,7 @@ public final class PadGridService implements IGridServiceProvider {
         long[] cost = LinkRules.transferCosts(costs(), side(from), true, side(to), false);
         if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
             from.consumePulse(false);
-            from.startCooldown(Config.SCAN_COOLDOWN.get());
+            from.startCooldown(cooldown(Config.SCAN_COOLDOWN.get(), from));
             return;
         }
         from.consumePulse(true);
@@ -198,12 +198,13 @@ public final class PadGridService implements IGridServiceProvider {
         boolean aSends = !foundA.isEmpty();
         boolean bSends = !foundB.isEmpty();
         long[] cost = LinkRules.transferCosts(costs(), side(a), aSends, side(b), bSends);
-        int scanCooldown = Config.SCAN_COOLDOWN.get();
+        int scanA = cooldown(Config.SCAN_COOLDOWN.get(), a);
+        int scanB = cooldown(Config.SCAN_COOLDOWN.get(), b);
         if ((!aSends && !bSends) || !a.canPay(cost[0]) || !b.canPay(cost[1])) {
             a.consumePulse(false);
             b.consumePulse(false);
-            a.startCooldown(scanCooldown);
-            b.startCooldown(scanCooldown);
+            a.startCooldown(scanA);
+            b.startCooldown(scanB);
             return;
         }
         a.consumePulse(aSends);
@@ -222,8 +223,8 @@ public final class PadGridService implements IGridServiceProvider {
         log("swap", b, a, foundB);
         a.pay(cost[0]);
         b.pay(cost[1]);
-        a.startCooldown(aSends ? cooldown(Config.SEND_COOLDOWN.get(), a) : scanCooldown);
-        b.startCooldown(bSends ? cooldown(Config.SEND_COOLDOWN.get(), b) : scanCooldown);
+        a.startCooldown(aSends ? cooldown(Config.SEND_COOLDOWN.get(), a) : scanA);
+        b.startCooldown(bSends ? cooldown(Config.SEND_COOLDOWN.get(), b) : scanB);
     }
 
     private static LinkRules.Costs costs() {
