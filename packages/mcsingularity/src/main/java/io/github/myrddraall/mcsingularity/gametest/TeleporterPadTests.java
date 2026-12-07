@@ -161,6 +161,27 @@ public final class TeleporterPadTests {
         });
     }
 
+    /** Running out drops one level at a time; the lower levels last 100 ticks and give no immunity. */
+    @GameTest(template = EMPTY, timeoutTicks = 500)
+    public static void sicknessWearsOffALevelAtATime(GameTestHelper helper) {
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        for (int i = 0; i < 3; i++) {
+            TeleportSickness.apply(List.of(pig)); // three teleports in a row: level III
+        }
+        int[][] expect = { // tick after start, expected amplifier (-1 = gone), immune
+                { 10, 2, 1 }, { 110, 2, 0 }, { 210, 1, 0 }, { 310, 0, 0 }, { 410, -1, 0 } };
+        for (int[] e : expect) {
+            helper.runAfterDelay(e[0], () -> {
+                var sickness = pig.getEffect(ModRegistries.TELEPORT_SICKNESS);
+                int amp = sickness == null ? -1 : sickness.getAmplifier();
+                helper.assertTrue(amp == e[1], "at +" + e[0] + " expected amplifier " + e[1] + " but was " + amp);
+                helper.assertTrue(TeleportSickness.isTeleportBlocked(pig) == (e[2] == 1),
+                        "at +" + e[0] + " immunity should be " + (e[2] == 1));
+            });
+        }
+        helper.runAfterDelay(411, helper::succeed);
+    }
+
     /** On a two-way link an entity goes back once the sickness and the cooldowns are over. */
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void twoWayBouncesBackAfterCooldown(GameTestHelper helper) {

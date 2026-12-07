@@ -80,6 +80,25 @@ public final class TeleportSickness {
         }
     }
 
+    /**
+     * The sickness at {@code amplifier} for {@code length} ticks, then wearing off {@code wearOff}
+     * levels at a time, each lower level lasting {@code tierLength} ticks (no immunity: that only
+     * exists while more than {@code tierLength} ticks are left). Built as vanilla's chain of hidden
+     * effects, which take over in turn when the one above runs out. Hidden effects tick down at the
+     * same time as the visible one, so each lasts until the end of its own tier.
+     */
+    static MobEffectInstance withWearOff(int amplifier, int length, int tierLength, int wearOff) {
+        MobEffectInstance below = null;
+        if (wearOff > 0 && tierLength > 0) {
+            int tiers = amplifier / wearOff; // levels left after the top one runs out, in steps
+            for (int i = tiers; i >= 1; i--) {
+                below = new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, length + i * tierLength,
+                        amplifier - i * wearOff, false, true, true, below);
+            }
+        }
+        return new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, length, amplifier, false, true, true, below);
+    }
+
     /** Makes every entity in {@code teleported} sick, if sickness is enabled. */
     public static void apply(List<Entity> teleported) {
         int length = Config.SICKNESS_LENGTH.get();
@@ -89,18 +108,24 @@ public final class TeleportSickness {
         int immunity = Math.min(Config.SICKNESS_IMMUNITY.get(), length);
         int maxAmplifier = Config.SICKNESS_MAX_LEVEL.get() - 1;
         int perLevel = Config.SICKNESS_TELEPORTS_PER_LEVEL.get();
+        int wearOff = Config.SICKNESS_WEAR_OFF.get();
         for (var e : teleported) {
             if (e == null || !e.isAlive()) {
                 continue;
             }
             if (e instanceof LivingEntity living) {
-                // Each teleport while still sick is a stack; every `perLevel` stacks is one level up.
+                // Each teleport while still sick is a stack; every `perLevel` stacks is one level up. The
+                // stored count is capped to the current level, which may have worn down since.
                 var data = living.getPersistentData();
-                int stacks = living.hasEffect(ModRegistries.TELEPORT_SICKNESS) ? data.getInt(STACKS) + 1 : 0;
+                var current = living.getEffect(ModRegistries.TELEPORT_SICKNESS);
+                int stacks = current == null ? 0
+                        : Math.min(data.getInt(STACKS), (current.getAmplifier() + 1) * perLevel - 1) + 1;
                 data.putInt(STACKS, stacks);
                 int amplifier = Math.min(stacks / perLevel, maxAmplifier);
+                // Replace rather than merge: vanilla's merge would keep the old instance's own chain.
                 // The effect itself slows from sicknessSlownessLevel (see TeleportSicknessEffect).
-                living.addEffect(new MobEffectInstance(ModRegistries.TELEPORT_SICKNESS, length, amplifier));
+                living.removeEffect(ModRegistries.TELEPORT_SICKNESS);
+                living.addEffect(withWearOff(amplifier, length, length - immunity, wearOff));
             } else if (immunity > 0) {
                 e.getPersistentData().putLong(IMMUNE_UNTIL, e.level().getGameTime() + immunity);
             }

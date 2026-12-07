@@ -58,6 +58,10 @@ public final class Config {
     public static final ModConfigSpec.IntValue SICKNESS_MAX_LEVEL = B
             .comment("Highest level stacking can reach. 1 = no stacking.")
             .defineInRange("sicknessMaxLevel", 5, 1, 256);
+    public static final ModConfigSpec.IntValue SICKNESS_WEAR_OFF = B
+            .comment("Levels the sickness drops each time it runs out, instead of ending. Each lower level lasts",
+                    "sicknessLength - sicknessImmunity ticks and gives no teleport immunity. 0 = ends at once.")
+            .defineInRange("sicknessWearOff", 1, 0, 256);
     public static final ModConfigSpec.IntValue SICKNESS_SLOWNESS_LEVEL = B
             .comment("Sickness level from which the sickness also slows mobs and players: 15% at this level,",
                     "15% more for each level above (like Slowness I, II, ...). 0 turns it off.")
