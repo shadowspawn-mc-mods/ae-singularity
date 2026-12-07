@@ -64,7 +64,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private final AppEngInternalInventory singularityInv = new AppEngInternalInventory(this, 1, 1,
             new SingularityFilter());
     private final AppEngInternalInventory modeInv = new AppEngInternalInventory(this, 1, 1, new ModeFilter());
-    private final AppEngInternalInventory energyInv = new AppEngInternalInventory(this, 1, 1, new EnergyCellFilter());
+    private final AppEngInternalInventory energyInv = new AppEngInternalInventory(this, 1, energyCellStack(),
+            new EnergyCellFilter());
 
     // Persisted
     private double internalCharge;
@@ -353,14 +354,22 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return Config.INTERNAL_BUFFER.get();
     }
 
+    /** Cells allowed in the energy slot; 4 if the server config is not loaded yet. */
+    private static int energyCellStack() {
+        return Config.SPEC.isLoaded() ? Config.ENERGY_CELL_STACK.get() : 4;
+    }
+
+    // A stack of cells shares one charge value (they only stack at the same charge), so each AE2
+    // call below works per cell and the totals are scaled by the stack size.
+
     private double externalCharge() {
         var stack = energyInv.getStackInSlot(0);
-        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAECurrentPower(stack) : 0;
+        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAECurrentPower(stack) * stack.getCount() : 0;
     }
 
     private double externalMax() {
         var stack = energyInv.getStackInSlot(0);
-        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAEMaxPower(stack) : 0;
+        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAEMaxPower(stack) * stack.getCount() : 0;
     }
 
     public double getStoredEnergy() {
@@ -382,8 +391,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
         double remaining = cost;
         var stack = energyInv.getStackInSlot(0);
-        if (stack.getItem() instanceof IAEItemPowerStorage ps) {
-            remaining -= ps.extractAEPower(stack, remaining, Actionable.MODULATE);
+        if (stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
+            int cells = stack.getCount();
+            remaining -= ps.extractAEPower(stack, remaining / cells, Actionable.MODULATE) * cells;
         }
         if (remaining > 0) {
             internalCharge = Math.max(0, internalCharge - remaining);
@@ -394,8 +404,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /** AE drawn from the grid per tick while charging. */
     public double getChargeRate() {
-        return LinkRules.chargeRate(Config.CHARGE_RATE.get(), getAccelerationCards(),
-                Config.COOLDOWN_REDUCTION_PER_CARD.get());
+        return LinkRules.chargeRate(Config.CHARGE_RATE.get(), getEnergyCards(), Config.CHARGE_BOOST_PER_CARD.get());
     }
 
     public boolean isCharging() {
@@ -435,11 +444,15 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             budget -= got;
         }
         var stack = energyInv.getStackInSlot(0);
-        if (budget > 0 && stack.getItem() instanceof IAEItemPowerStorage ps) {
-            double wantExternal = Math.min(budget, ps.getAEMaxPower(stack) - ps.getAECurrentPower(stack));
+        if (budget > 0 && stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
+            int cells = stack.getCount();
+            double wantExternal = Math.min(budget, externalMax() - externalCharge());
             if (wantExternal > 0) {
                 double got = energy.extractAEPower(wantExternal, Actionable.MODULATE, PowerMultiplier.CONFIG);
-                ps.injectAEPower(stack, got, Actionable.MODULATE);
+                double leftover = ps.injectAEPower(stack, got / cells, Actionable.MODULATE) * cells;
+                if (leftover > 0) {
+                    energy.injectPower(leftover, Actionable.MODULATE); // rounding: give it back
+                }
             }
         }
         markForSave();

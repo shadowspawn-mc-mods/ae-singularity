@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class LinkRulesTest {
-    private static final LinkRules.Costs COSTS = new LinkRules.Costs(10, 2000, 500, 0.25);
+    private static final LinkRules.Costs COSTS = new LinkRules.Costs(1, 120, 40, 1.35, 0.25);
 
     @Test
     void resolvesLinkModes() {
@@ -18,33 +18,47 @@ class LinkRulesTest {
         assertEquals(LinkMode.ENTITY_TWOWAY, LinkRules.resolve(SPATIAL, ENTITY));
     }
 
+    private static long curve(int perBlock, int range) {
+        return Math.round(perBlock * Math.pow(range * range * range, 1.35));
+    }
+
     @Test
-    void scanCostIsPerBlockOfTheScannersArea() {
-        assertEquals(10L * 27, LinkRules.scanCost(COSTS, 3, 0));
-        assertEquals(10L * 27 / 2, LinkRules.scanCost(COSTS, 3, 2));
+    void costsGrowFasterThanTheVolume() {
+        assertEquals(161, curve(120, 1) + curve(40, 1) + curve(1, 1));
+        assertEquals(1_178_984, curve(120, 9) + curve(40, 9) + curve(1, 9), 2);
+        assertTrue(curve(120, 9) / 729.0 > curve(120, 3) / 27.0, "per block rises with size");
+    }
+
+    @Test
+    void scanCostIsTheScannersOwnArea() {
+        assertEquals(curve(1, 3), LinkRules.scanCost(COSTS, 3, 0));
+        assertEquals(Math.round(Math.pow(27, 1.35) * 2), LinkRules.scanCost(COSTS, 3, 4)); // 4 cards: x2
     }
 
     @Test
     void oneWaySenderPaysSendReceiverPaysReceiveOnTheSendersVolume() {
-        // A sends range 3 (27 blocks) to B (range 1).
-        assertArrayEquals(new long[] { 2000L * 27, 500L * 27 },
+        assertArrayEquals(new long[] { curve(120, 3), curve(40, 3) },
                 LinkRules.transferCosts(COSTS, 3, 0, true, 1, 0, false));
-        assertArrayEquals(new long[] { 500L, 2000L },
+        assertArrayEquals(new long[] { curve(40, 1), curve(120, 1) },
                 LinkRules.transferCosts(COSTS, 3, 0, false, 1, 0, true));
     }
 
     @Test
     void swapWithBothSidesFindingSomethingPaysSendAndReceiveOnBoth() {
-        // A range 1, B range 2 (8 blocks): each pays its own send and receives the other's volume.
-        assertArrayEquals(new long[] { 2000L + 500L * 8, 2000L * 8 + 500L },
+        assertArrayEquals(new long[] { curve(120, 1) + curve(40, 2), curve(120, 2) + curve(40, 1) },
                 LinkRules.transferCosts(COSTS, 1, 0, true, 2, 0, true));
     }
 
     @Test
-    void energyCardsDiscountTheirOwnSide() {
-        // A has 2 cards (half price): its send halves, B's receive does not.
-        assertArrayEquals(new long[] { 1000, 500 }, LinkRules.transferCosts(COSTS, 1, 2, true, 1, 0, false));
-        assertEquals(0, LinkRules.costFactor(5, 0.25));
+    void accelerationCardsRaiseTheirOwnSendNotTheReceive() {
+        // A has 2 cards: +50% on its send; B's receive is unchanged.
+        assertArrayEquals(new long[] { 180, 40 }, LinkRules.transferCosts(COSTS, 1, 2, true, 1, 0, false));
+    }
+
+    @Test
+    void energyCardsRaiseTheChargeRate() {
+        assertEquals(600.0, LinkRules.chargeRate(200, 4, 0.5), 1e-9);
+        assertEquals(200.0, LinkRules.chargeRate(200, 0, 0.5), 1e-9);
     }
 
     @Test

@@ -551,6 +551,21 @@ public final class TeleporterPadTests {
         });
     }
 
+    /** Energy cells stack in the energy slot up to the configured count; their capacities add up. */
+    @GameTest(template = EMPTY)
+    public static void energyCellsStack(GameTestHelper helper) {
+        buildNetwork(helper);
+        var pad = placePad(helper, 2, 73L, AEItems.CELL_COMPONENT_1K);
+        int limit = Config.ENERGY_CELL_STACK.get();
+        var rest = pad.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(limit + 1), false);
+        helper.assertTrue(pad.getEnergyInventory().getStackInSlot(0).getCount() == limit,
+                "cells in slot: " + pad.getEnergyInventory().getStackInSlot(0).getCount());
+        helper.assertTrue(rest.getCount() == 1, "left over: " + rest.getCount());
+        double expected = Config.INTERNAL_BUFFER.get() + 200_000.0 * limit;
+        helper.assertTrue(Math.abs(pad.getMaxEnergy() - expected) < 1, "max energy " + pad.getMaxEnergy());
+        helper.succeed();
+    }
+
     @GameTest(template = EMPTY)
     public static void memoryCardCopiesSettingsButNeverTheSingularity(GameTestHelper helper) {
         buildNetwork(helper);

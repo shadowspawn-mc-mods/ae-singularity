@@ -159,8 +159,8 @@ public final class PadGridService implements IGridServiceProvider {
         }
         from.pay(scan);
         var found = EntityTransfer.scan(level, src);
-        long[] cost = LinkRules.transferCosts(costs(), range, from.getEnergyCards(), true,
-                to.getRange(), to.getEnergyCards(), false);
+        long[] cost = LinkRules.transferCosts(costs(), range, from.getAccelerationCards(), true,
+                to.getRange(), to.getAccelerationCards(), false);
         if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
             from.consumePulse(false);
             from.startCooldown(Config.SCAN_COOLDOWN.get());
@@ -198,8 +198,8 @@ public final class PadGridService implements IGridServiceProvider {
         var foundB = EntityTransfer.scan(level, srcB);
         boolean aSends = !foundA.isEmpty();
         boolean bSends = !foundB.isEmpty();
-        long[] cost = LinkRules.transferCosts(costs(), a.getRange(), a.getEnergyCards(), aSends,
-                b.getRange(), b.getEnergyCards(), bSends);
+        long[] cost = LinkRules.transferCosts(costs(), a.getRange(), a.getAccelerationCards(), aSends,
+                b.getRange(), b.getAccelerationCards(), bSends);
         int scanCooldown = Config.SCAN_COOLDOWN.get();
         if ((!aSends && !bSends) || !a.canPay(cost[0]) || !b.canPay(cost[1])) {
             a.consumePulse(false);
@@ -230,11 +230,11 @@ public final class PadGridService implements IGridServiceProvider {
 
     private static LinkRules.Costs costs() {
         return new LinkRules.Costs(Config.SCAN_COST.get(), Config.SEND_COST.get(), Config.RECEIVE_COST.get(),
-                Config.COST_REDUCTION_PER_CARD.get());
+                Config.COST_EXPONENT.get(), Config.SPEED_CARD_COST_INCREASE.get());
     }
 
     private static long scanCost(TeleporterPadPart pad) {
-        return LinkRules.scanCost(costs(), pad.getRange(), pad.getEnergyCards());
+        return LinkRules.scanCost(costs(), pad.getRange(), pad.getAccelerationCards());
     }
 
     private static int cooldown(int base, TeleporterPadPart pad) {

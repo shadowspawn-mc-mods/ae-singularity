@@ -40,10 +40,12 @@ Behaviour to keep:
   - `ENTITY_TWOWAY` (swap)
   - `SPATIAL_TWOWAY` (stub in the old code; **in scope for v1**, see Phase 5)
 - **Energy.**
-  - The pad charges an internal buffer plus the energy cell from the grid at `chargeRate × (1 + accel cards × reduction)`.
-  - Each cost is `perBlock × range³ × max(0, 1 − energyCards × 0.25)`, with the paying pad's Energy Cards.
+  - The pad charges an internal buffer plus its energy cells from the grid at `chargeRate × (1 + energyCards × chargeBoostPerCard)`. Energy Cards only speed up charging.
+  - The energy slot holds up to `energyCellStack` (default 4) Energy or Dense Energy Cells of the same charge.
+  - Each cost is `perBlock × volume^costExponent` (default 1.35, AE2 spatial's no-pylon exponent).
   - Scan cost: every scan, paid by the scanning pad on its own area; no energy for a scan, no scan.
   - Send cost: the pad whose scan found something, on its own area. Receive cost: the pad that gets arrivals, on the sender's area.
+  - Acceleration Cards shorten cooldowns and raise the pad's scan and send costs (`speedCardCostIncrease` per card).
   - A two-way swap where both scans find something: both pads pay scan, send and receive.
   - Both ends must be able to pay before anything moves; if not, only the scans are paid.
 - **Cooldowns.** Scan, send and spatial cooldowns; a cooldown only holds back the pad's own scans, receiving never has one. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.

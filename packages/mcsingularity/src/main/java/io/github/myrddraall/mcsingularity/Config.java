@@ -12,14 +12,18 @@ public final class Config {
     static { B.push("teleporter"); }
 
     public static final ModConfigSpec.IntValue SEND_COST = B
-            .comment("AE cost per block of volume to send entities")
-            .defineInRange("sendCost", 2000, 0, Integer.MAX_VALUE);
+            .comment("AE per block to send entities, paid by the sender on its own area",
+                    "Every cost is perBlock x volume^costExponent")
+            .defineInRange("sendCost", 120, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SCAN_COST = B
-            .comment("AE cost per block of a pad's area for each scan, whether or not it finds anything")
+            .comment("AE per block of a pad's area for each scan, whether or not it finds anything")
             .defineInRange("scanCost", 1, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.DoubleValue COST_EXPONENT = B
+            .comment("Exponent on the volume in every cost: above 1 grows faster than the area (AE2 spatial without pylons uses 1.35)")
+            .defineInRange("costExponent", 1.35, 0.0, 4.0);
     public static final ModConfigSpec.IntValue RECEIVE_COST = B
-            .comment("AE cost per block of the sender's area for the pad that receives entities")
-            .defineInRange("receiveCost", 500, 0, Integer.MAX_VALUE);
+            .comment("AE per block of the sender's area, paid by the pad that receives entities")
+            .defineInRange("receiveCost", 40, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SPATIAL_SWAP_COST = B
             .comment("AE cost per block of volume to swap space (spatial mode)")
             .defineInRange("spatialSwapCost", 5000, 0, Integer.MAX_VALUE);
@@ -33,11 +37,17 @@ public final class Config {
             .comment("Base spatial swap cooldown in ticks")
             .defineInRange("spatialCooldown", 200, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.DoubleValue COOLDOWN_REDUCTION_PER_CARD = B
-            .comment("Cooldown reduction per Acceleration Card (0.2 = 20%)")
+            .comment("Cooldown reduction per Acceleration Card (0.2 = 20%); each card also raises scan and send costs")
             .defineInRange("cooldownReductionPerCard", 0.20, 0.0, 1.0);
-    public static final ModConfigSpec.DoubleValue COST_REDUCTION_PER_CARD = B
-            .comment("Energy cost reduction per Energy Card (0.25 = 25%)")
-            .defineInRange("costReductionPerCard", 0.25, 0.0, 1.0);
+    public static final ModConfigSpec.DoubleValue SPEED_CARD_COST_INCREASE = B
+            .comment("Scan and send cost increase per Acceleration Card (0.25 = +25%)")
+            .defineInRange("speedCardCostIncrease", 0.25, 0.0, 16.0);
+    public static final ModConfigSpec.DoubleValue CHARGE_BOOST_PER_CARD = B
+            .comment("Charge rate increase per Energy Card (0.5 = +50%)")
+            .defineInRange("chargeBoostPerCard", 0.5, 0.0, 16.0);
+    public static final ModConfigSpec.IntValue ENERGY_CELL_STACK = B
+            .comment("How many Energy Cells or Dense Energy Cells stack in a pad's energy slot (same charge only)")
+            .defineInRange("energyCellStack", 4, 1, 64);
     public static final ModConfigSpec.IntValue CHARGE_RATE = B
             .comment("AE per tick the pad draws from the grid to charge its buffer")
             .defineInRange("chargeRate", 200, 0, Integer.MAX_VALUE);
