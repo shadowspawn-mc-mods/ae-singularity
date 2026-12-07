@@ -79,8 +79,6 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
     private int cooldownMax = 1;
-    /** Ticks until an idle pad scans again; not a cooldown (nothing happened), so not shown or saved. */
-    private int scanWait;
     @Nullable
     private TeleporterPadPart partner;
 
@@ -174,7 +172,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     // ---- Redstone ------------------------------------------------------------------------------
 
     public boolean canSend() {
-        return cooldown <= 0 && scanWait <= 0 && effectiveSendMode().allows(hasRedstoneSignal(), pendingPulse);
+        return cooldown <= 0 && effectiveSendMode().allows(hasRedstoneSignal(), pendingPulse);
     }
 
     public boolean canReceive() {
@@ -306,14 +304,6 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         if (cooldown > 0) {
             cooldown--;
         }
-        if (scanWait > 0) {
-            scanWait--;
-        }
-    }
-
-    /** A scan found nothing: wait this long before scanning again. Receiving is not affected. */
-    public void waitBeforeNextScan(int ticks) {
-        scanWait = ticks;
     }
 
     public void startCooldown(int ticks) {

@@ -20,9 +20,9 @@ public final class Config {
     public static final ModConfigSpec.IntValue SPATIAL_SWAP_COST = B
             .comment("AE cost per block of volume to swap space (spatial mode)")
             .defineInRange("spatialSwapCost", 5000, 0, Integer.MAX_VALUE);
-    public static final ModConfigSpec.IntValue SCAN_INTERVAL = B
-            .comment("Ticks an idle pad waits before scanning again after a scan that found nothing")
-            .defineInRange("scanInterval", 20, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.IntValue SCAN_COOLDOWN = B
+            .comment("Base scan cooldown in ticks")
+            .defineInRange("scanCooldown", 20, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue SEND_COOLDOWN = B
             .comment("Base send cooldown in ticks")
             .defineInRange("sendCooldown", 40, 0, Integer.MAX_VALUE);
