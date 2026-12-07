@@ -43,7 +43,7 @@ public final class LinkRules {
 
     /** What a pad pays for one scan of its own area: raised by its Acceleration Cards, cut by its Energy Cards. */
     public static long scanCost(Costs costs, Side pad) {
-        return cost(costs.scan(), pad.range(), costs.exponent(), costs.speed(pad) * costs.energy(pad));
+        return cost(costs.scan(), pad.range(), costs.exponent(), costs.sending(pad));
     }
 
     /**
@@ -57,11 +57,11 @@ public final class LinkRules {
         long ca = 0;
         long cb = 0;
         if (aSends) {
-            ca += cost(costs.send(), a.range(), costs.exponent(), costs.speed(a) * costs.energy(a));
+            ca += cost(costs.send(), a.range(), costs.exponent(), costs.sending(a));
             cb += cost(costs.receive(), a.range(), costs.exponent(), costs.energy(b));
         }
         if (bSends) {
-            cb += cost(costs.send(), b.range(), costs.exponent(), costs.speed(b) * costs.energy(b));
+            cb += cost(costs.send(), b.range(), costs.exponent(), costs.sending(b));
             ca += cost(costs.receive(), b.range(), costs.exponent(), costs.energy(a));
         }
         return new long[] { ca, cb };
@@ -104,6 +104,11 @@ public final class LinkRules {
 
         double energy(Side pad) {
             return energyFactor(pad.energyCards(), energyDiscountPerCard);
+        }
+
+        /** Scan and send: the card changes add up, e.g. 4 Acceleration (+100%) and 2 Energy (-30%) = 170%. */
+        double sending(Side pad) {
+            return Math.max(0, speed(pad) - 1 + energy(pad));
         }
     }
 }

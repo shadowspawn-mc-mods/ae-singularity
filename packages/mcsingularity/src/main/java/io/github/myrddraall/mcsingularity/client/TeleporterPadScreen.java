@@ -245,7 +245,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
      * {@code (base change... = N%)} with only the changes that are not 0, or nothing at all when no
      * card changes the value.
      */
-    private static Component percentEquation(String base, double result, double baseValue, int... changes) {
+    private static Component percentEquation(String base, int... changes) {
         var parts = new ArrayList<Component>();
         for (int change : changes) {
             if (change != 0) {
@@ -255,7 +255,11 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         if (parts.isEmpty()) {
             return Component.empty();
         }
-        parts.add(net(result, baseValue, true));
+        int total = 100;
+        for (int change : changes) {
+            total += change;
+        }
+        parts.add(net(Math.max(0, total), 100, true)); // from the cards, not the rounded AE
         return equation(base, parts.toArray(Component[]::new));
     }
 
@@ -265,9 +269,9 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         lines.add(remaining > 0 ? line("cooldown.remaining", value(seconds(remaining) + "s"), seconds(total) + "s")
                 : line("cooldown.ready", seconds(total) + "s"));
         lines.add(line("cooldown.scan", value(seconds(s.scanCooldown()) + "s"), percentEquation(
-                seconds(s.scanCooldownBase()) + "s", s.scanCooldown(), s.scanCooldownBase(), -s.cooldownPercent())));
+                seconds(s.scanCooldownBase()) + "s", -s.cooldownPercent())));
         lines.add(line("cooldown.send", value(seconds(s.sendCooldown()) + "s"), percentEquation(
-                seconds(s.sendCooldownBase()) + "s", s.sendCooldown(), s.sendCooldownBase(), -s.cooldownPercent())));
+                seconds(s.sendCooldownBase()) + "s", -s.cooldownPercent())));
         return lines;
     }
 
@@ -291,12 +295,12 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 ? equation(cells(1), Component.literal(" + " + cells(extraParallel)).withStyle(ChatFormatting.GREEN))
                 : Component.empty()));
 
-        lines.add(line("energy.scan", value(ae(s.scanCost())), percentEquation(ae(s.scanCostBase()), s.scanCost(),
-                s.scanCostBase(), s.speedPercent(), -s.energyPercent())));
-        lines.add(line("energy.send", value(ae(s.sendCost())), percentEquation(ae(s.sendCostBase()), s.sendCost(),
-                s.sendCostBase(), s.speedPercent(), -s.energyPercent())));
+        lines.add(line("energy.scan", value(ae(s.scanCost())), percentEquation(ae(s.scanCostBase()),
+                s.speedPercent(), -s.energyPercent())));
+        lines.add(line("energy.send", value(ae(s.sendCost())), percentEquation(ae(s.sendCostBase()),
+                s.speedPercent(), -s.energyPercent())));
         lines.add(line("energy.receive", value(ae(s.receiveCost())), percentEquation(ae(s.receiveCostBase()),
-                s.receiveCost(), s.receiveCostBase(), -s.energyPercent())));
+                -s.energyPercent())));
         return lines;
     }
 

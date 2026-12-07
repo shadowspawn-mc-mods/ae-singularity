@@ -104,4 +104,10 @@ class LinkRulesTest {
         assertEquals(PadActivity.WAITING_PULSE, ReceiveMode.PULSE.activity(true, false));
         assertEquals(PadActivity.PULSE_READY, ReceiveMode.PULSE.activity(false, true));
     }
+
+    @Test
+    void cardChangesAddUp() {
+        // 4 Acceleration (+100%) and 2 Energy (-30%): 1 + 1.0 - 0.3 = 170%, as the tooltip shows it.
+        assertArrayEquals(new long[] { 204, 40 }, LinkRules.transferCosts(COSTS, side(1, 4, 2), true, side(1, 0, 0), false));
+    }
 }
