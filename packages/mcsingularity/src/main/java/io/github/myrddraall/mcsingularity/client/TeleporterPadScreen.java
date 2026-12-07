@@ -5,6 +5,7 @@ import java.util.Locale;
 
 import appeng.client.gui.implementations.UpgradeableScreen;
 import appeng.client.gui.style.ScreenStyle;
+import appeng.core.definitions.AEItems;
 import appeng.menu.interfaces.IProgressProvider;
 import appeng.util.Platform;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
@@ -25,6 +26,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     private final PadBar partnerEnergyBar;
     private final BlitterWidget[] partnerBackgrounds;
     private final RedstoneModeButton sendButton;
+    private final RedstoneModeButton receiveButton;
 
     public TeleporterPadScreen(TeleporterPadMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
@@ -50,8 +52,8 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
 
         sendButton = addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.send", () -> menu.sendMode,
                 menu::cycleSendMode));
-        addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.receive", () -> menu.receiveMode,
-                menu::cycleReceiveMode));
+        receiveButton = addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.receive",
+                () -> menu.receiveMode, menu::cycleReceiveMode));
     }
 
     private BlitterWidget background(String widgetId, String imageId) {
@@ -93,7 +95,10 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         partnerEnergyBar.visible = partner;
         setSlotsHidden(TeleporterPadMenu.PARTNER_MODE, !partner);
         setSlotsHidden(TeleporterPadMenu.PARTNER_ENERGY, !partner);
-        sendButton.setVisibility(menu.padMode != PadMode.RECEIVE_ONLY);
+        // Redstone modes need a Redstone Card; a receive-only pad never sends.
+        boolean redstone = menu.hasUpgrade(AEItems.REDSTONE_CARD);
+        sendButton.setVisibility(redstone && menu.padMode != PadMode.RECEIVE_ONLY);
+        receiveButton.setVisibility(redstone);
 
         var freq = menu.frequency == 0 ? Component.literal("-")
                 : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));

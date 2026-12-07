@@ -293,6 +293,29 @@ public final class TeleporterPadTests {
         });
     }
 
+    /** Redstone modes only apply with a Redstone Card: without one a "send on signal" pad still sends. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void redstoneModesNeedARedstoneCard(GameTestHelper helper) {
+        buildNetwork(helper);
+        var withoutCard = placePad(helper, 2, 61L, AEItems.CELL_COMPONENT_1K);
+        withoutCard.cycleSendMode(); // IGNORE -> HIGH_SIGNAL, but no card: ignored
+        placePad(helper, 4, 61L, null);
+        var withCard = placePad(helper, 6, 62L, AEItems.CELL_COMPONENT_1K);
+        withCard.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        withCard.cycleSendMode(); // HIGH_SIGNAL with a card, and no signal: must not send
+        placePad(helper, 8, 62L, null);
+
+        helper.assertTrue(withCard.hasRedstoneCard(), "redstone card was not accepted");
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 2, 2));
+        helper.runAfterDelay(100, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(4, 2, 2));
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(6, 2, 2));
+            helper.assertEntityNotPresent(EntityType.COW, new BlockPos(8, 2, 2));
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = EMPTY)
     public static void memoryCardCopiesSettingsButNeverTheSingularity(GameTestHelper helper) {
         buildNetwork(helper);

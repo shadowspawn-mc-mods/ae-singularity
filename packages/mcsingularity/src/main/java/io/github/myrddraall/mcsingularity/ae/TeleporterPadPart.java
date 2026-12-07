@@ -169,11 +169,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     // ---- Redstone ------------------------------------------------------------------------------
 
     public boolean canSend() {
-        return cooldown <= 0 && sendMode.allows(hasRedstoneSignal(), pendingPulse);
+        return cooldown <= 0 && effectiveSendMode().allows(hasRedstoneSignal(), pendingPulse);
     }
 
     public boolean canReceive() {
-        return cooldown <= 0 && receiveMode.allows(hasRedstoneSignal());
+        return cooldown <= 0 && effectiveReceiveMode().allows(hasRedstoneSignal());
     }
 
     private boolean hasRedstoneSignal() {
@@ -196,7 +196,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     @Override
     public void onNeighborChanged(BlockGetter level, BlockPos pos, BlockPos neighbor) {
         boolean powered = hasRedstoneSignal();
-        if (powered && !lastPowered && sendMode == SendMode.PULSE) {
+        if (powered && !lastPowered && effectiveSendMode() == SendMode.PULSE) {
             pendingPulse = true;
         }
         lastPowered = powered;
@@ -206,6 +206,22 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         pendingPulse = false;
     }
 
+    /** Redstone modes only apply with a Redstone Card installed; without one the pad always runs. */
+    public boolean hasRedstoneCard() {
+        return getUpgrades().getInstalledUpgrades(AEItems.REDSTONE_CARD) > 0;
+    }
+
+    /** The send mode in force: the chosen one with a Redstone Card, else IGNORE (always). */
+    public SendMode effectiveSendMode() {
+        return hasRedstoneCard() ? sendMode : SendMode.IGNORE;
+    }
+
+    /** The receive mode in force: the chosen one with a Redstone Card, else IGNORE (always). */
+    public ReceiveMode effectiveReceiveMode() {
+        return hasRedstoneCard() ? receiveMode : ReceiveMode.IGNORE;
+    }
+
+    /** The chosen send mode, kept while no Redstone Card is installed. */
     public SendMode getSendMode() {
         return sendMode;
     }
