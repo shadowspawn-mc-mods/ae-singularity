@@ -35,6 +35,7 @@ import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.Face;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadArea;
+import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
@@ -174,6 +175,19 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     public boolean canReceive() {
         return cooldown <= 0 && effectiveReceiveMode().allows(hasRedstoneSignal());
+    }
+
+    /** What sending does right now: NONE for a receive-only pad, else from the effective mode. */
+    public PadActivity getSendActivity() {
+        if (getPadMode() == PadMode.RECEIVE_ONLY) {
+            return PadActivity.NONE;
+        }
+        return effectiveSendMode().activity(hasRedstoneSignal(), pendingPulse);
+    }
+
+    /** What receiving does right now, from the effective mode. */
+    public PadActivity getReceiveActivity() {
+        return effectiveReceiveMode().activity(hasRedstoneSignal());
     }
 
     private boolean hasRedstoneSignal() {

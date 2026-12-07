@@ -13,6 +13,7 @@ import appeng.menu.implementations.UpgradeableMenu;
 import appeng.menu.slot.AppEngSlot;
 import appeng.util.inv.AppEngInternalInventory;
 import io.github.myrddraall.mcsingularity.MCSingularity;
+import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
@@ -62,6 +63,10 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public boolean charging;
     @GuiSync(21)
     public double chargeRate;
+    @GuiSync(22)
+    public PadActivity sendActivity = PadActivity.NONE;
+    @GuiSync(23)
+    public PadActivity receiveActivity = PadActivity.ACTIVE;
 
     // The partner pad, while one is paired with this pad.
     @GuiSync(30)
@@ -82,6 +87,10 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public boolean partnerCharging;
     @GuiSync(38)
     public double partnerChargeRate;
+    @GuiSync(39)
+    public PadActivity partnerSendActivity = PadActivity.NONE;
+    @GuiSync(40)
+    public PadActivity partnerReceiveActivity = PadActivity.ACTIVE;
 
     /**
      * Copies of the partner's mode component and energy cell, for display only. Created in
@@ -142,6 +151,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
             frequency = host.getFrequency();
             charging = host.isCharging();
             chargeRate = host.getChargeRate();
+            sendActivity = host.getSendActivity();
+            receiveActivity = host.getReceiveActivity();
 
             var partner = host.getPartner();
             hasPartner = partner != null;
@@ -154,6 +165,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
                 partnerCooldownMax = partner.getCooldownMax();
                 partnerCharging = partner.isCharging();
                 partnerChargeRate = partner.getChargeRate();
+                partnerSendActivity = partner.getSendActivity();
+                partnerReceiveActivity = partner.getReceiveActivity();
             }
             mirror(0, partner == null ? ItemStack.EMPTY : partner.getModeInventory().getStackInSlot(0));
             mirror(1, partner == null ? ItemStack.EMPTY : partner.getEnergyInventory().getStackInSlot(0));

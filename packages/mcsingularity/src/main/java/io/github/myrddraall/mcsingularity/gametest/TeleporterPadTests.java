@@ -13,6 +13,7 @@ import appeng.util.SettingsFrom;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
+import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
@@ -351,6 +352,41 @@ public final class TeleporterPadTests {
         });
         helper.runAfterDelay(160, () -> {
             helper.assertEntityPresent(EntityType.SHEEP, new BlockPos(2, 2, 2)); // signal still on: no second fire
+            helper.succeed();
+        });
+    }
+
+    /** Never scan stops a pad sending; never receive stops arrivals; the pads report it. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void neverModesTurnSidesOff(GameTestHelper helper) {
+        buildNetwork(helper);
+        var neverSends = placePad(helper, 2, 64L, AEItems.CELL_COMPONENT_1K);
+        neverSends.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < 4; i++) {
+            neverSends.cycleSendMode(); // IGNORE -> HIGH -> LOW -> PULSE -> NEVER
+        }
+        placePad(helper, 4, 64L, null);
+        placePad(helper, 6, 65L, AEItems.CELL_COMPONENT_1K);
+        var neverReceives = placePad(helper, 8, 65L, null);
+        neverReceives.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        for (int i = 0; i < 3; i++) {
+            neverReceives.cycleReceiveMode(); // IGNORE -> HIGH -> LOW -> NEVER
+        }
+
+        helper.assertTrue(neverSends.getSendMode() == SendMode.NEVER, "send " + neverSends.getSendMode());
+        helper.assertTrue(neverReceives.getReceiveMode() == ReceiveMode.NEVER,
+                "receive " + neverReceives.getReceiveMode());
+        helper.assertTrue(neverSends.getSendActivity() == PadActivity.NEVER, "send " + neverSends.getSendActivity());
+        helper.assertTrue(neverReceives.getSendActivity() == PadActivity.NONE,
+                "receive-only send " + neverReceives.getSendActivity());
+        helper.assertTrue(neverReceives.getReceiveActivity() == PadActivity.NEVER,
+                "receive " + neverReceives.getReceiveActivity());
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(6, 2, 2));
+        helper.runAfterDelay(100, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(6, 2, 2));
+            helper.assertEntityNotPresent(EntityType.COW, new BlockPos(8, 2, 2));
             helper.succeed();
         });
     }

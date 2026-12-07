@@ -28,6 +28,7 @@ class RedstoneModeButton extends IconButton {
             case "HIGH_SIGNAL" -> Icon.REDSTONE_HIGH;
             case "LOW_SIGNAL" -> Icon.REDSTONE_LOW;
             case "PULSE" -> Icon.REDSTONE_PULSE;
+            case "NEVER" -> Icon.INVALID;
             default -> Icon.REDSTONE_IGNORE;
         };
     }

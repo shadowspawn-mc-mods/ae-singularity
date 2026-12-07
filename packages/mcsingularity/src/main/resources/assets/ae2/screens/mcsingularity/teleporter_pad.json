@@ -39,6 +39,10 @@
     },
     "mode_this": { "position": { "left": 41, "top": 44 }, "scale": 0.5, "align": "CENTER" },
     "mode_other": { "position": { "left": 135, "top": 44 }, "scale": 0.5, "align": "CENTER" },
+    "send_this": { "position": { "left": 41, "top": 50 }, "scale": 0.5, "align": "CENTER" },
+    "receive_this": { "position": { "left": 41, "top": 55 }, "scale": 0.5, "align": "CENTER" },
+    "send_other": { "position": { "left": 135, "top": 50 }, "scale": 0.5, "align": "CENTER" },
+    "receive_other": { "position": { "left": 135, "top": 55 }, "scale": 0.5, "align": "CENTER" },
     "freq_this": { "position": { "left": 41, "top": 61 }, "scale": 0.5, "align": "CENTER" },
     "freq_other": { "position": { "left": 135, "top": 61 }, "scale": 0.5, "align": "CENTER" },
     "link_status": { "position": { "left": 88, "top": 61 }, "scale": 0.5, "align": "CENTER" }

@@ -9,6 +9,7 @@ import appeng.core.definitions.AEItems;
 import appeng.menu.interfaces.IProgressProvider;
 import appeng.util.Platform;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
+import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import net.minecraft.ChatFormatting;
@@ -108,6 +109,10 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         setTextContent("mode_this", modeText(menu.padMode, menu.range));
         setTextContent("mode_other", modeText(menu.partnerPadMode, menu.partnerRange));
         setTextHidden("mode_other", !partner);
+        activity("send_this", "send", menu.sendActivity, true);
+        activity("receive_this", "receive", menu.receiveActivity, true);
+        activity("send_other", "send", menu.partnerSendActivity, partner);
+        activity("receive_other", "receive", menu.partnerReceiveActivity, partner);
 
         var status = Component.translatable("gui.mcsingularity.status." + lower(menu.status))
                 .withStyle(menu.status == PadStatus.LINKED ? ChatFormatting.DARK_GREEN : ChatFormatting.DARK_RED);
@@ -118,6 +123,22 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         energyBar.setTooltip(energyText(menu.storedEnergy, menu.maxEnergy, menu.charging, menu.chargeRate));
         partnerEnergyBar.setTooltip(energyText(menu.partnerStoredEnergy, menu.partnerMaxEnergy,
                 menu.partnerCharging, menu.partnerChargeRate));
+    }
+
+    /** One line of what a side is doing; hidden when it does not apply (a receive-only pad's send). */
+    private void activity(String id, String side, PadActivity activity, boolean shown) {
+        boolean visible = shown && activity != null && activity != PadActivity.NONE;
+        setTextHidden(id, !visible);
+        if (!visible) {
+            return;
+        }
+        var colour = switch (activity) {
+            case ACTIVE, PULSE_READY -> ChatFormatting.DARK_GREEN;
+            case NEEDS_SIGNAL, SIGNAL_BLOCKS, WAITING_PULSE -> ChatFormatting.GOLD;
+            default -> ChatFormatting.DARK_RED;
+        };
+        setTextContent(id, Component.translatable("gui.mcsingularity.state." + side,
+                Component.translatable("gui.mcsingularity.state." + side + "." + lower(activity)).withStyle(colour)));
     }
 
     private static Component modeText(PadMode mode, int range) {
