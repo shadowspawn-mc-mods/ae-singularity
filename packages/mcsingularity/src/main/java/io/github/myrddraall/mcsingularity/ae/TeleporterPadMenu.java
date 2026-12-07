@@ -117,7 +117,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
         addSlot(slot(host != null ? host.getModeInventory() : new AppEngInternalInventory(1),
                 Icon.BACKGROUND_STORAGE_COMPONENT, "mode"), MODE);
         addSlot(slot(host != null ? host.getEnergyInventory() : new AppEngInternalInventory(1),
-                Icon.BACKGROUND_CHARGABLE, "energy"), ENERGY);
+                null, "energy"), ENERGY); // AE2's charger icon is an unfinished sprite; the screen draws ours
         partnerInv = new AppEngInternalInventory(2);
         addSlot(new ViewOnlySlot(partnerInv, 0), PARTNER_MODE);
         addSlot(new ViewOnlySlot(partnerInv, 1), PARTNER_ENERGY);

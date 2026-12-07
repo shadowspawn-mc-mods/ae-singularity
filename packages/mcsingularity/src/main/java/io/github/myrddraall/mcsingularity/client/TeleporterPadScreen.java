@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Locale;
 
 import appeng.client.gui.implementations.UpgradeableScreen;
+import appeng.client.gui.style.Blitter;
 import appeng.client.gui.style.ScreenStyle;
+import appeng.menu.slot.AppEngSlot;
+import io.github.myrddraall.mcsingularity.MCSingularity;
 import appeng.core.definitions.AEItems;
 import appeng.menu.interfaces.IProgressProvider;
 import appeng.util.Platform;
@@ -15,7 +18,9 @@ import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.entity.player.Inventory;
 
 /**
@@ -23,6 +28,9 @@ import net.minecraft.world.entity.player.Inventory;
  * singularity in the middle, the partner pad (view only) on the right.
  */
 public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
+    private static final Blitter ENERGY_SLOT_ICON = Blitter
+            .texture(MCSingularity.id("textures/gui/energy_slot.png"), 16, 16)
+            .src(0, 0, 16, 16);
     private final PadBar cooldownBar;
     private final PadBar energyBar;
     private final PadBar partnerCooldownBar;
@@ -128,6 +136,17 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown, menu.partnerCooldownMax, menu.partnerStats));
         energyBar.setTooltip(energyText(menu.stats));
         partnerEnergyBar.setTooltip(energyText(menu.partnerStats));
+    }
+
+    /** Draws the energy slots' ghost icon (an empty battery) when they are empty. */
+    @Override
+    public void renderSlot(GuiGraphics graphics, Slot slot) {
+        if (!slot.hasItem() && (menu.getSlots(TeleporterPadMenu.ENERGY).contains(slot)
+                || menu.getSlots(TeleporterPadMenu.PARTNER_ENERGY).contains(slot))) {
+            float opacity = slot instanceof AppEngSlot s ? s.getOpacityOfIcon() : 0.4f;
+            ENERGY_SLOT_ICON.dest(slot.x, slot.y).opacity(opacity).blit(graphics);
+        }
+        super.renderSlot(graphics, slot);
     }
 
     /** One line of what a side is doing; hidden when it does not apply (a receive-only pad's send). */
