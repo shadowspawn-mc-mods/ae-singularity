@@ -42,14 +42,27 @@ public final class Config {
     public static final ModConfigSpec.DoubleValue SPEED_CARD_COST_INCREASE = B
             .comment("Scan and send cost increase per Acceleration Card (0.25 = +25%)")
             .defineInRange("speedCardCostIncrease", 0.25, 0.0, 16.0);
-    public static final ModConfigSpec.DoubleValue CHARGE_BOOST_PER_CARD = B
-            .comment("Charge rate increase per Energy Card (0.5 = +50%)")
-            .defineInRange("chargeBoostPerCard", 0.5, 0.0, 16.0);
-    public static final ModConfigSpec.IntValue ENERGY_CELL_STACK = B
-            .comment("How many Energy Cells or Dense Energy Cells stack in a pad's energy slot (same charge only)")
-            .defineInRange("energyCellStack", 4, 1, 64);
+    public static final ModConfigSpec.DoubleValue ENERGY_CARD_DISCOUNT = B
+            .comment("Cost reduction per Energy Card on everything the pad pays (0.15 = 15%)")
+            .defineInRange("energyCardDiscount", 0.15, 0.0, 1.0);
+    public static final ModConfigSpec.IntValue UPGRADE_CARD_STACK = B
+            .comment("How many cards of one type stack in a single upgrade slot")
+            .defineInRange("upgradeCardStack", 4, 1, 64);
+    public static final ModConfigSpec.IntValue BASE_ENERGY_CELLS = B
+            .comment("Energy Cells or Dense Energy Cells the energy slot takes with no Capacity Card (same charge only)")
+            .defineInRange("baseEnergyCells", 1, 1, 64);
+    public static final ModConfigSpec.IntValue CELLS_PER_CAPACITY_CARD = B
+            .comment("Extra cells the energy slot takes per Capacity Card")
+            .defineInRange("cellsPerCapacityCard", 1, 0, 64);
+    public static final ModConfigSpec.IntValue ENERGY_CELL_CHARGE_RATE = B
+            .comment("AE per tick an Energy Cell charges at (AE2's own rate); cells charge one at a time,",
+                    "each Equal Distribution Card adds one more at once. The internal buffer charges at this rate too.")
+            .defineInRange("energyCellChargeRate", 800, 0, Integer.MAX_VALUE);
+    public static final ModConfigSpec.IntValue DENSE_ENERGY_CELL_CHARGE_RATE = B
+            .comment("AE per tick a Dense Energy Cell charges at (AE2's own rate)")
+            .defineInRange("denseEnergyCellChargeRate", 1600, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue CHARGE_RATE = B
-            .comment("AE per tick the pad draws from the grid to charge its buffer")
+            .comment("AE per tick the internal buffer charges at with no cells inserted")
             .defineInRange("chargeRate", 200, 0, Integer.MAX_VALUE);
     public static final ModConfigSpec.IntValue INTERNAL_BUFFER = B
             .comment("Internal AE buffer of a pad")

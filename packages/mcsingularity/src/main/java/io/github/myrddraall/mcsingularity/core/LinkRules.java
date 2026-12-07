@@ -27,41 +27,54 @@ public final class LinkRules {
         return 1 + Math.max(0, accelerationCards) * increasePerCard;
     }
 
-    /**
-     * {@code perBlock × volume^exponent × surcharge}, rounded; volume is {@code range³}. Grows faster
-     * than the volume for an exponent above 1, as AE2 spatial does without pylons.
-     */
-    public static long cost(int perBlock, int range, double exponent, double surcharge) {
-        double volume = (double) range * range * range;
-        return Math.round(perBlock * Math.pow(volume, exponent) * surcharge);
+    /** Energy-card discount: {@code max(0, 1 - cards * discountPerCard)}. */
+    public static double energyFactor(int energyCards, double discountPerCard) {
+        return Math.max(0, 1 - Math.max(0, energyCards) * discountPerCard);
     }
 
-    /** What a pad pays for one scan of its own area; its Acceleration Cards raise it. */
-    public static long scanCost(Costs costs, int range, int accelerationCards) {
-        return cost(costs.scan(), range, costs.exponent(),
-                speedFactor(accelerationCards, costs.speedIncreasePerCard()));
+    /**
+     * {@code perBlock × volume^exponent × factor}, rounded; volume is {@code range³}. Grows faster
+     * than the volume for an exponent above 1, as AE2 spatial does without pylons.
+     */
+    public static long cost(int perBlock, int range, double exponent, double factor) {
+        double volume = (double) range * range * range;
+        return Math.round(perBlock * Math.pow(volume, exponent) * factor);
+    }
+
+    /** What a pad pays for one scan of its own area: raised by its Acceleration Cards, cut by its Energy Cards. */
+    public static long scanCost(Costs costs, Side pad) {
+        return cost(costs.scan(), pad.range(), costs.exponent(), costs.speed(pad) * costs.energy(pad));
     }
 
     /**
      * What each pad pays for a teleport after their scans, {@code [a, b]}, scans not included.
-     * A pad whose scan found something pays the send cost for its own area, raised by its
-     * Acceleration Cards; a pad that gets arrivals pays the receive cost for the sender's area.
-     * On a two-way swap where both scans found something, each pad pays both.
+     * A pad whose scan found something pays the send cost for its own area (raised by its
+     * Acceleration Cards); a pad that gets arrivals pays the receive cost for the sender's area.
+     * Each pad's Energy Cards cut what it pays. On a two-way swap where both scans found
+     * something, each pad pays both.
      */
-    public static long[] transferCosts(Costs costs, int rangeA, int speedA, boolean aSends,
-            int rangeB, int speedB, boolean bSends) {
-        double inc = costs.speedIncreasePerCard();
-        long a = 0;
-        long b = 0;
+    public static long[] transferCosts(Costs costs, Side a, boolean aSends, Side b, boolean bSends) {
+        long ca = 0;
+        long cb = 0;
         if (aSends) {
-            a += cost(costs.send(), rangeA, costs.exponent(), speedFactor(speedA, inc));
-            b += cost(costs.receive(), rangeA, costs.exponent(), 1);
+            ca += cost(costs.send(), a.range(), costs.exponent(), costs.speed(a) * costs.energy(a));
+            cb += cost(costs.receive(), a.range(), costs.exponent(), costs.energy(b));
         }
         if (bSends) {
-            b += cost(costs.send(), rangeB, costs.exponent(), speedFactor(speedB, inc));
-            a += cost(costs.receive(), rangeB, costs.exponent(), 1);
+            cb += cost(costs.send(), b.range(), costs.exponent(), costs.speed(b) * costs.energy(b));
+            ca += cost(costs.receive(), b.range(), costs.exponent(), costs.energy(a));
         }
-        return new long[] { a, b };
+        return new long[] { ca, cb };
+    }
+
+    /**
+     * Cells charging at once: one, plus one per Equal Distribution Card, up to the cells present.
+     */
+    public static int parallelCells(int cells, int equalDistributionCards) {
+        if (cells <= 0) {
+            return 0;
+        }
+        return Math.min(cells, 1 + Math.max(0, equalDistributionCards));
     }
 
     /**
@@ -75,14 +88,22 @@ public final class LinkRules {
         return Math.max(1, (int) Math.round(base * factor));
     }
 
-    /** AE per tick drawn from the grid: {@code rate * (1 + energyCards * boostPerCard)}. */
-    public static double chargeRate(int rate, int energyCards, double boostPerCard) {
-        return rate * (1 + Math.max(0, energyCards) * boostPerCard);
-    }
+
+    /** A pad's size and the cards that change its costs. */
+    public record Side(int range, int accelerationCards, int energyCards) {}
 
     /**
-     * AE per block for a scan, a send and receiving, the exponent on the volume, and the surcharge
-     * per Acceleration Card on scans and sends.
+     * AE per block for a scan, a send and receiving, the exponent on the volume, the surcharge per
+     * Acceleration Card (scans and sends) and the discount per Energy Card (everything a pad pays).
      */
-    public record Costs(int scan, int send, int receive, double exponent, double speedIncreasePerCard) {}
+    public record Costs(int scan, int send, int receive, double exponent, double speedIncreasePerCard,
+            double energyDiscountPerCard) {
+        double speed(Side pad) {
+            return speedFactor(pad.accelerationCards(), speedIncreasePerCard);
+        }
+
+        double energy(Side pad) {
+            return energyFactor(pad.energyCards(), energyDiscountPerCard);
+        }
+    }
 }

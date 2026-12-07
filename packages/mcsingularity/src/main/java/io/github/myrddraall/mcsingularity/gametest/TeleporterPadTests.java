@@ -551,18 +551,59 @@ public final class TeleporterPadTests {
         });
     }
 
-    /** Energy cells stack in the energy slot up to the configured count; their capacities add up. */
+    /** Cards of one type stack in a slot up to the per-slot limit; the card's maximum still applies. */
     @GameTest(template = EMPTY)
-    public static void energyCellsStack(GameTestHelper helper) {
+    public static void upgradeCardsStackInASlot(GameTestHelper helper) {
         buildNetwork(helper);
         var pad = placePad(helper, 2, 73L, AEItems.CELL_COMPONENT_1K);
-        int limit = Config.ENERGY_CELL_STACK.get();
-        var rest = pad.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(limit + 1), false);
-        helper.assertTrue(pad.getEnergyInventory().getStackInSlot(0).getCount() == limit,
-                "cells in slot: " + pad.getEnergyInventory().getStackInSlot(0).getCount());
-        helper.assertTrue(rest.getCount() == 1, "left over: " + rest.getCount());
-        double expected = Config.INTERNAL_BUFFER.get() + 200_000.0 * limit;
+        var upgrades = pad.getUpgrades();
+        var rest = upgrades.insertItem(0, AEItems.SPEED_CARD.stack(6), false);
+        helper.assertTrue(upgrades.getStackInSlot(0).getCount() == 4, "slot 0: " + upgrades.getStackInSlot(0));
+        helper.assertTrue(rest.getCount() == 2, "left over: " + rest.getCount());
+        helper.assertTrue(pad.getAccelerationCards() == 4, "acceleration cards " + pad.getAccelerationCards());
+        helper.assertTrue(upgrades.insertItem(1, AEItems.SPEED_CARD.stack(), false).getCount() == 1,
+                "a fifth Acceleration Card went in");
+        helper.assertTrue(upgrades.insertItem(0, AEItems.ENERGY_CARD.stack(), false).getCount() == 1,
+                "an Energy Card joined the Acceleration Card stack");
+        upgrades.insertItem(1, AEItems.ENERGY_CARD.stack(2), false);
+        helper.assertTrue(pad.getEnergyCards() == 2, "energy cards " + pad.getEnergyCards());
+        helper.succeed();
+    }
+
+    /** One cell without Capacity Cards, one more per card; removing a card drops the cells that no longer fit. */
+    @GameTest(template = EMPTY)
+    public static void capacityCardsAddCells(GameTestHelper helper) {
+        buildNetwork(helper);
+        var pad = placePad(helper, 2, 74L, AEItems.CELL_COMPONENT_1K);
+        var cells = pad.getEnergyInventory();
+        helper.assertTrue(cells.insertItem(0, AEBlocks.ENERGY_CELL.stack(4), false).getCount() == 3,
+                "cells without a Capacity Card: " + cells.getStackInSlot(0).getCount());
+        pad.getUpgrades().insertItem(0, AEItems.CAPACITY_CARD.stack(2), false);
+        cells.insertItem(0, AEBlocks.ENERGY_CELL.stack(4), false);
+        helper.assertTrue(cells.getStackInSlot(0).getCount() == 3, "cells with 2 cards: " + cells.getStackInSlot(0));
+        double expected = Config.INTERNAL_BUFFER.get() + 200_000.0 * 3;
         helper.assertTrue(Math.abs(pad.getMaxEnergy() - expected) < 1, "max energy " + pad.getMaxEnergy());
+
+        pad.getUpgrades().extractItem(0, 1, false); // one Capacity Card out
+        helper.assertTrue(cells.getStackInSlot(0).getCount() == 2, "cells after removing a card: "
+                + cells.getStackInSlot(0).getCount());
+        helper.assertItemEntityPresent(AEBlocks.ENERGY_CELL.asItem(), new BlockPos(2, 1, 2), 2.0);
+        helper.succeed();
+    }
+
+    /** The internal buffer charges at the cells' rate; each Equal Distribution Card charges one more cell at once. */
+    @GameTest(template = EMPTY)
+    public static void equalDistributionChargesCellsInParallel(GameTestHelper helper) {
+        buildNetwork(helper);
+        var pad = placePad(helper, 2, 75L, AEItems.CELL_COMPONENT_1K);
+        int base = Config.CHARGE_RATE.get();
+        int cell = Config.ENERGY_CELL_CHARGE_RATE.get();
+        helper.assertTrue(pad.getChargeRate() == base, "no cells: " + pad.getChargeRate());
+        pad.getUpgrades().insertItem(0, AEItems.CAPACITY_CARD.stack(3), false);
+        pad.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(4), false);
+        helper.assertTrue(pad.getChargeRate() == Math.max(base, cell) + cell, "4 cells, no card: " + pad.getChargeRate());
+        pad.getUpgrades().insertItem(1, AEItems.EQUAL_DISTRIBUTION_CARD.stack(3), false);
+        helper.assertTrue(pad.getChargeRate() == Math.max(base, cell) + 4 * cell, "4 cells, 3 cards: " + pad.getChargeRate());
         helper.succeed();
     }
 

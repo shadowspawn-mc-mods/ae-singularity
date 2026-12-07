@@ -119,6 +119,21 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
         addSlot(new ViewOnlySlot(partnerInv, 1), PARTNER_ENERGY);
     }
 
+    /** The pad's upgrade slots take a stack of one card type each (see {@link PadUpgradeInventory}). */
+    @Override
+    protected void setupUpgrades() {
+        var host = getHost();
+        if (host != null && host.getUpgrades() instanceof PadUpgradeInventory upgrades) {
+            for (int i = 0; i < upgrades.size(); i++) {
+                var slot = new PadUpgradeSlot(upgrades, i);
+                slot.setNotDraggable();
+                addSlot(slot, SlotSemantics.UPGRADE);
+            }
+        } else {
+            super.setupUpgrades();
+        }
+    }
+
     /** A single-item slot with AE2's ghost icon and a tooltip explaining what it takes. */
     private static AppEngSlot slot(InternalInventory inv, Icon icon, String key) {
         var slot = new AppEngSlot(inv, 0);

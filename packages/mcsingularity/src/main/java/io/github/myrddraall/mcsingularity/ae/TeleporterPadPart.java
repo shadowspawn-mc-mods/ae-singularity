@@ -30,6 +30,10 @@ import appeng.util.SettingsFrom;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
+import appeng.api.upgrades.IUpgradeInventory;
+import appeng.api.inventories.ISegmentedInventory;
+import appeng.util.Platform;
+import net.minecraft.resources.ResourceLocation;
 import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.Face;
@@ -64,8 +68,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private final AppEngInternalInventory singularityInv = new AppEngInternalInventory(this, 1, 1,
             new SingularityFilter());
     private final AppEngInternalInventory modeInv = new AppEngInternalInventory(this, 1, 1, new ModeFilter());
-    private final AppEngInternalInventory energyInv = new AppEngInternalInventory(this, 1, energyCellStack(),
-            new EnergyCellFilter());
+    private final AppEngInternalInventory energyInv = new AppEngInternalInventory(this, 1, 1, new EnergyCellFilter());
+    /** Replaces AE2's upgrade inventory (see {@link #getUpgrades()}): cards stack in a slot. */
+    private final PadUpgradeInventory padUpgrades;
 
     // Persisted
     private double internalCharge;
@@ -84,7 +89,24 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     public TeleporterPadPart(IPartItem<?> partItem) {
         super(partItem);
+        padUpgrades = new PadUpgradeInventory(this, partItem, getUpgradeSlots());
         getMainNode().setIdlePowerUsage(1.0).addService(IGridTickable.class, this);
+        updateCellLimit();
+    }
+
+    /** The pad's own upgrade inventory, used by its menu, the Memory Card and everything here. */
+    @Override
+    public IUpgradeInventory getUpgrades() {
+        // AE2's constructor asks for upgrades before ours exists; it only needs a placeholder then.
+        return padUpgrades != null ? padUpgrades : super.getUpgrades();
+    }
+
+    @Override
+    public InternalInventory getSubInventory(ResourceLocation id) {
+        if (ISegmentedInventory.UPGRADES.equals(id)) {
+            return padUpgrades;
+        }
+        return super.getSubInventory(id);
     }
 
     // ---- Identity and capabilities -------------------------------------------------------------
@@ -354,11 +376,6 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return Config.INTERNAL_BUFFER.get();
     }
 
-    /** Cells allowed in the energy slot; 4 if the server config is not loaded yet. */
-    private static int energyCellStack() {
-        return Config.SPEC.isLoaded() ? Config.ENERGY_CELL_STACK.get() : 4;
-    }
-
     // A stack of cells shares one charge value (they only stack at the same charge), so each AE2
     // call below works per cell and the totals are scaled by the stack size.
 
@@ -402,9 +419,46 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         wakeUp();
     }
 
-    /** AE drawn from the grid per tick while charging. */
+    /** AE per tick one inserted cell charges at (AE2's own rates), or 0 with no cells. */
+    private double cellRate() {
+        var stack = energyInv.getStackInSlot(0);
+        if (AEBlocks.DENSE_ENERGY_CELL.is(stack)) {
+            return Config.DENSE_ENERGY_CELL_CHARGE_RATE.get();
+        }
+        if (AEBlocks.ENERGY_CELL.is(stack)) {
+            return Config.ENERGY_CELL_CHARGE_RATE.get();
+        }
+        return 0;
+    }
+
+    /** The internal buffer charges at its own rate, or at the inserted cells' rate if that is faster. */
+    private double internalRate() {
+        return Math.max(Config.CHARGE_RATE.get(), cellRate());
+    }
+
+    /**
+     * The cells charge one after another at one cell's rate; each Equal Distribution Card charges
+     * one more cell at the same time.
+     */
+    private double cellsRate() {
+        int cells = energyInv.getStackInSlot(0).getCount();
+        int parallel = LinkRules.parallelCells(cells, getUpgrades().getInstalledUpgrades(AEItems.EQUAL_DISTRIBUTION_CARD));
+        return cellRate() * parallel;
+    }
+
+    /** AE drawn from the grid per tick while charging: the internal buffer and the cells, if not full. */
     public double getChargeRate() {
-        return LinkRules.chargeRate(Config.CHARGE_RATE.get(), getEnergyCards(), Config.CHARGE_BOOST_PER_CARD.get());
+        if (hasCreativeCell()) {
+            return 0;
+        }
+        double rate = 0;
+        if (internalCharge < internalMax()) {
+            rate += internalRate();
+        }
+        if (externalCharge() < externalMax()) {
+            rate += cellsRate();
+        }
+        return rate;
     }
 
     public boolean isCharging() {
@@ -435,18 +489,15 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             return TickRateModulation.SLEEP;
         }
         var energy = grid.getEnergyService();
-        double budget = getChargeRate() * ticksSinceLastCall;
 
-        double wantInternal = Math.min(budget, internalMax() - internalCharge);
+        double wantInternal = Math.min(internalRate() * ticksSinceLastCall, internalMax() - internalCharge);
         if (wantInternal > 0) {
-            double got = energy.extractAEPower(wantInternal, Actionable.MODULATE, PowerMultiplier.CONFIG);
-            internalCharge += got;
-            budget -= got;
+            internalCharge += energy.extractAEPower(wantInternal, Actionable.MODULATE, PowerMultiplier.CONFIG);
         }
         var stack = energyInv.getStackInSlot(0);
-        if (budget > 0 && stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
+        if (stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
             int cells = stack.getCount();
-            double wantExternal = Math.min(budget, externalMax() - externalCharge());
+            double wantExternal = Math.min(cellsRate() * ticksSinceLastCall, externalMax() - externalCharge());
             if (wantExternal > 0) {
                 double got = energy.extractAEPower(wantExternal, Actionable.MODULATE, PowerMultiplier.CONFIG);
                 double leftover = ps.injectAEPower(stack, got / cells, Actionable.MODULATE) * cells;
@@ -490,7 +541,39 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     public void onChangeInventory(AppEngInternalInventory inv, int slot) {
         if (inv == energyInv) {
             wakeUp();
+        } else if (inv == padUpgrades) {
+            updateCellLimit();
+            dropExcessCells();
+            upgradesChanged();
+            wakeUp();
         }
+    }
+
+    /** Cells the energy slot takes: the base plus some per Capacity Card. */
+    public int getMaxEnergyCells() {
+        if (!Config.SPEC.isLoaded()) {
+            return 1;
+        }
+        int cards = padUpgrades == null ? 0 : padUpgrades.getInstalledUpgrades(AEItems.CAPACITY_CARD);
+        return Math.max(1, Config.BASE_ENERGY_CELLS.get() + cards * Config.CELLS_PER_CAPACITY_CARD.get());
+    }
+
+    private void updateCellLimit() {
+        energyInv.setMaxStackSize(0, getMaxEnergyCells());
+    }
+
+    /** A Capacity Card came out: the cells that no longer fit drop at the pad. */
+    private void dropExcessCells() {
+        var stack = energyInv.getStackInSlot(0);
+        int excess = stack.getCount() - getMaxEnergyCells();
+        var level = getServerLevel();
+        var pos = getPos();
+        if (excess <= 0 || level == null || pos == null) {
+            return;
+        }
+        var dropped = stack.copyWithCount(excess);
+        energyInv.setItemDirect(0, stack.copyWithCount(stack.getCount() - excess));
+        Platform.spawnDrops(level, pos, List.of(dropped));
     }
 
     @Override
@@ -501,6 +584,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     @Override
     public void addAdditionalDrops(List<ItemStack> drops, boolean wrenched) {
         super.addAdditionalDrops(drops, wrenched);
+        for (var stack : padUpgrades) {
+            if (!stack.isEmpty()) {
+                drops.add(stack);
+            }
+        }
         for (var inv : List.of(singularityInv, modeInv, energyInv)) {
             var stack = inv.getStackInSlot(0);
             if (!stack.isEmpty()) {
@@ -512,6 +600,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     @Override
     public void clearContent() {
         super.clearContent();
+        padUpgrades.clear();
         singularityInv.clear();
         modeInv.clear();
         energyInv.clear();
@@ -522,8 +611,12 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     @Override
     public void readFromNBT(CompoundTag data, HolderLookup.Provider registries) {
         super.readFromNBT(data, registries);
+        // Same key as AE2's: AE2 just read it into its own inventory, which the pad does not use.
+        padUpgrades.readFromNBT(data, "upgrades", registries);
+        super.getUpgrades().clear();
         singularityInv.readFromNBT(data, "singularity", registries);
         modeInv.readFromNBT(data, "mode", registries);
+        updateCellLimit();
         energyInv.readFromNBT(data, "energy", registries);
         internalCharge = data.getDouble("internalCharge");
         sendMode = readEnum(SendMode.class, data.getString("sendMode"), SendMode.IGNORE);
@@ -537,6 +630,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     @Override
     public void writeToNBT(CompoundTag data, HolderLookup.Provider registries) {
         super.writeToNBT(data, registries);
+        padUpgrades.writeToNBT(data, "upgrades", registries); // replaces AE2's (empty) one
         singularityInv.writeToNBT(data, "singularity", registries);
         modeInv.writeToNBT(data, "mode", registries);
         energyInv.writeToNBT(data, "energy", registries);

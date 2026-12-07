@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 
 class LinkRulesTest {
-    private static final LinkRules.Costs COSTS = new LinkRules.Costs(1, 120, 40, 1.35, 0.25);
+    private static final LinkRules.Costs COSTS = new LinkRules.Costs(1, 120, 40, 1.35, 0.25, 0.15);
 
     @Test
     void resolvesLinkModes() {
@@ -31,34 +31,48 @@ class LinkRulesTest {
 
     @Test
     void scanCostIsTheScannersOwnArea() {
-        assertEquals(curve(1, 3), LinkRules.scanCost(COSTS, 3, 0));
-        assertEquals(Math.round(Math.pow(27, 1.35) * 2), LinkRules.scanCost(COSTS, 3, 4)); // 4 cards: x2
+        assertEquals(curve(1, 3), LinkRules.scanCost(COSTS, side(3, 0, 0)));
+        assertEquals(Math.round(Math.pow(27, 1.35) * 2), LinkRules.scanCost(COSTS, side(3, 4, 0))); // 4 cards: x2
     }
 
     @Test
     void oneWaySenderPaysSendReceiverPaysReceiveOnTheSendersVolume() {
         assertArrayEquals(new long[] { curve(120, 3), curve(40, 3) },
-                LinkRules.transferCosts(COSTS, 3, 0, true, 1, 0, false));
+                LinkRules.transferCosts(COSTS, side(3, 0, 0), true, side(1, 0, 0), false));
         assertArrayEquals(new long[] { curve(40, 1), curve(120, 1) },
-                LinkRules.transferCosts(COSTS, 3, 0, false, 1, 0, true));
+                LinkRules.transferCosts(COSTS, side(3, 0, 0), false, side(1, 0, 0), true));
     }
 
     @Test
     void swapWithBothSidesFindingSomethingPaysSendAndReceiveOnBoth() {
         assertArrayEquals(new long[] { curve(120, 1) + curve(40, 2), curve(120, 2) + curve(40, 1) },
-                LinkRules.transferCosts(COSTS, 1, 0, true, 2, 0, true));
+                LinkRules.transferCosts(COSTS, side(1, 0, 0), true, side(2, 0, 0), true));
     }
 
     @Test
     void accelerationCardsRaiseTheirOwnSendNotTheReceive() {
         // A has 2 cards: +50% on its send; B's receive is unchanged.
-        assertArrayEquals(new long[] { 180, 40 }, LinkRules.transferCosts(COSTS, 1, 2, true, 1, 0, false));
+        assertArrayEquals(new long[] { 180, 40 }, LinkRules.transferCosts(COSTS, side(1, 2, 0), true, side(1, 0, 0), false));
     }
 
     @Test
-    void energyCardsRaiseTheChargeRate() {
-        assertEquals(600.0, LinkRules.chargeRate(200, 4, 0.5), 1e-9);
-        assertEquals(200.0, LinkRules.chargeRate(200, 0, 0.5), 1e-9);
+    void energyCardsCutEverythingTheirPadPays() {
+        // B has 4 Energy Cards (60% off): its receive drops, A's send does not.
+        assertArrayEquals(new long[] { 120, 16 }, LinkRules.transferCosts(COSTS, side(1, 0, 0), true, side(1, 0, 4), false));
+        assertEquals(Math.round(Math.pow(27, 1.35) * 0.4), LinkRules.scanCost(COSTS, side(3, 0, 4)));
+        assertEquals(0, LinkRules.energyFactor(10, 0.15));
+    }
+
+    @Test
+    void equalDistributionChargesOneMoreCellEach() {
+        assertEquals(0, LinkRules.parallelCells(0, 3));
+        assertEquals(1, LinkRules.parallelCells(4, 0));
+        assertEquals(3, LinkRules.parallelCells(4, 2));
+        assertEquals(4, LinkRules.parallelCells(4, 9));
+    }
+
+    private static LinkRules.Side side(int range, int accelerationCards, int energyCards) {
+        return new LinkRules.Side(range, accelerationCards, energyCards);
     }
 
     @Test

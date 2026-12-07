@@ -40,12 +40,15 @@ Behaviour to keep:
   - `ENTITY_TWOWAY` (swap)
   - `SPATIAL_TWOWAY` (stub in the old code; **in scope for v1**, see Phase 5)
 - **Energy.**
-  - The pad charges an internal buffer plus its energy cells from the grid at `chargeRate × (1 + energyCards × chargeBoostPerCard)`. Energy Cards only speed up charging.
-  - The energy slot holds up to `energyCellStack` (default 4) Energy or Dense Energy Cells of the same charge.
+  - The internal buffer charges at `chargeRate` (200), or at the inserted cells' rate if faster (AE2's: 800 Energy Cell, 1600 Dense). A Creative Energy Cell makes the pad infinite.
+  - The energy slot takes `baseEnergyCells` (1) cells plus `cellsPerCapacityCard` (1) per Capacity Card (max 3). Removing a card drops the cells that no longer fit.
+  - Cells charge one at a time at one cell's rate; each Equal Distribution Card (max 3) charges one more at once.
+  - Upgrade slots (5) take a stack of one card type each, up to `upgradeCardStack` (4); per-card maximums still apply.
   - Each cost is `perBlock × volume^costExponent` (default 1.35, AE2 spatial's no-pylon exponent).
   - Scan cost: every scan, paid by the scanning pad on its own area; no energy for a scan, no scan.
   - Send cost: the pad whose scan found something, on its own area. Receive cost: the pad that gets arrivals, on the sender's area.
-  - Acceleration Cards shorten cooldowns and raise the pad's scan and send costs (`speedCardCostIncrease` per card).
+  - Acceleration Cards (max 4) shorten cooldowns and raise the pad's scan and send costs (`speedCardCostIncrease`, 25% per card).
+  - Energy Cards (max 4) cut everything the pad pays (`energyCardDiscount`, 15% per card).
   - A two-way swap where both scans find something: both pads pay scan, send and receive.
   - Both ends must be able to pay before anything moves; if not, only the scans are paid.
 - **Cooldowns.** Scan, send and spatial cooldowns; a cooldown only holds back the pad's own scans, receiving never has one. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.
