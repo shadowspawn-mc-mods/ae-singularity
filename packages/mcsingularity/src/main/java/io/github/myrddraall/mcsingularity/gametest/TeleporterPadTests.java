@@ -435,6 +435,22 @@ public final class TeleporterPadTests {
         });
     }
 
+    /** An empty scan is not a teleport: no cooldown, and the pad can still receive. */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void emptyScansStartNoCooldown(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 67L, AEItems.CELL_COMPONENT_1K);
+        var b = placePad(helper, 8, 67L, AEItems.CELL_COMPONENT_1K);
+        for (int t = 25; t <= 45; t += 5) {
+            helper.runAfterDelay(t, () -> {
+                helper.assertTrue(a.getCooldown() == 0, "a cooldown " + a.getCooldown());
+                helper.assertTrue(b.getCooldown() == 0, "b cooldown " + b.getCooldown());
+                helper.assertTrue(a.canReceive() && b.canReceive(), "a pad could not receive");
+            });
+        }
+        helper.runAfterDelay(50, helper::succeed);
+    }
+
     @GameTest(template = EMPTY)
     public static void memoryCardCopiesSettingsButNeverTheSingularity(GameTestHelper helper) {
         buildNetwork(helper);

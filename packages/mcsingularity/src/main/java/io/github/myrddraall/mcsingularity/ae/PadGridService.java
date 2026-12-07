@@ -157,7 +157,7 @@ public final class PadGridService implements IGridServiceProvider {
         if (found.isEmpty()) {
             // An armed pulse rescans every tick, so whoever pressed the plate goes the moment they are over the pad.
             if (!from.hasPendingPulse()) {
-                from.startCooldown(Config.SCAN_COOLDOWN.get());
+                from.waitBeforeNextScan(Config.SCAN_INTERVAL.get());
             }
             return;
         }
@@ -189,12 +189,12 @@ public final class PadGridService implements IGridServiceProvider {
         a.pulseResult(!foundA.isEmpty());
         b.pulseResult(!foundB.isEmpty());
         if (foundA.isEmpty() && foundB.isEmpty()) {
-            int scan = Config.SCAN_COOLDOWN.get();
+            int scan = Config.SCAN_INTERVAL.get();
             if (!a.hasPendingPulse()) {
-                a.startCooldown(scan);
+                a.waitBeforeNextScan(scan);
             }
             if (!b.hasPendingPulse()) {
-                b.startCooldown(scan);
+                b.waitBeforeNextScan(scan);
             }
             return;
         }
