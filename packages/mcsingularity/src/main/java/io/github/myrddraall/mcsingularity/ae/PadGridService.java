@@ -155,10 +155,7 @@ public final class PadGridService implements IGridServiceProvider {
         var found = EntityTransfer.scan(level, src);
         from.pulseResult(!found.isEmpty());
         if (found.isEmpty()) {
-            // An armed pulse rescans every tick, so whoever pressed the plate goes the moment they are over the pad.
-            if (!from.hasPendingPulse()) {
-                from.startCooldown(Config.SCAN_COOLDOWN.get());
-            }
+            from.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
         }
         EntityTransfer.move(found, src, level, dst);
@@ -190,12 +187,8 @@ public final class PadGridService implements IGridServiceProvider {
         b.pulseResult(!foundB.isEmpty());
         if (foundA.isEmpty() && foundB.isEmpty()) {
             int scan = Config.SCAN_COOLDOWN.get();
-            if (!a.hasPendingPulse()) {
-                a.startCooldown(scan);
-            }
-            if (!b.hasPendingPulse()) {
-                b.startCooldown(scan);
-            }
+            a.startCooldown(scan);
+            b.startCooldown(scan);
             return;
         }
         EntityTransfer.move(foundA, srcA, level, dstB);
