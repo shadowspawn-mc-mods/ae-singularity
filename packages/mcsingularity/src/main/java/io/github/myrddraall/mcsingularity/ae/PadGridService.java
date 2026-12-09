@@ -1,0 +1,246 @@
+package io.github.myrddraall.mcsingularity.ae;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+
+import com.mojang.logging.LogUtils;
+
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.IGridServiceProvider;
+import io.github.myrddraall.mcsingularity.Config;
+import io.github.myrddraall.mcsingularity.core.LinkMode;
+import io.github.myrddraall.mcsingularity.core.LinkRules;
+import io.github.myrddraall.mcsingularity.core.PadStatus;
+import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
+import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+
+/**
+ * One instance per ME grid. Tracks the teleporter pads on the grid and links the two pads that
+ * hold the same entangled singularity pair. Grids joined by a Quantum Network Bridge are a single
+ * grid, so pairs link across quantum rings with no extra work.
+ */
+public final class PadGridService implements IGridServiceProvider {
+    private static final Logger LOG = LogUtils.getLogger();
+    private final Set<TeleporterPadPart> pads = new LinkedHashSet<>();
+
+    public PadGridService(IGrid grid) {
+    }
+
+    @Override
+    public void addNode(IGridNode node, @Nullable CompoundTag savedData) {
+        if (node != null && node.getOwner() instanceof TeleporterPadPart pad) {
+            pads.add(pad);
+        }
+    }
+
+    @Override
+    public void removeNode(IGridNode node) {
+        if (node != null && node.getOwner() instanceof TeleporterPadPart pad) {
+            pads.remove(pad);
+            pad.setStatus(PadStatus.OFFLINE);
+            for (var other : pads) {
+                if (other.getPartner() == pad) {
+                    other.setPartner(null);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onServerEndTick() {
+        Map<Long, List<TeleporterPadPart>> byFrequency = new LinkedHashMap<>();
+        for (var pad : pads) {
+            pad.tickCooldown();
+            pad.updateRedstone();
+            // Not attached to a block (being placed or removed), or not a server pad: nothing to do.
+            if (pad.getServerLevel() == null || !pad.isOnline()) {
+                pad.setStatus(PadStatus.OFFLINE);
+                continue;
+            }
+            long freq = pad.getFrequency();
+            if (freq == 0) {
+                pad.setStatus(PadStatus.NO_SINGULARITY);
+                continue;
+            }
+            byFrequency.computeIfAbsent(freq, f -> new ArrayList<>(2)).add(pad);
+        }
+
+        for (var group : byFrequency.values()) {
+            if (group.size() == 1) {
+                group.getFirst().setStatus(PadStatus.PARTNER_MISSING);
+            } else if (group.size() > 2) {
+                group.forEach(p -> p.setStatus(PadStatus.ERROR_FULL));
+            } else {
+                tickPair(group.get(0), group.get(1));
+            }
+        }
+    }
+
+    private static void log(String what, TeleporterPadPart from, TeleporterPadPart to, List<Entity> moved) {
+        if (LOG.isDebugEnabled() && !moved.isEmpty()) {
+            LOG.debug("Pad {} {} -> {}: {}", what, from.getPos(), to.getPos(),
+                    moved.stream().map(Entity::getScoreboardName).toList());
+        }
+    }
+
+    private void tickPair(TeleporterPadPart a, TeleporterPadPart b) {
+        var levelA = a.getServerLevel();
+        var levelB = b.getServerLevel();
+        if (levelA == null || levelB == null) {
+            return;
+        }
+        a.setPartner(b);
+        b.setPartner(a);
+        if (levelA != levelB) {
+            a.setStatus(PadStatus.DIFFERENT_DIMENSION);
+            b.setStatus(PadStatus.DIFFERENT_DIMENSION);
+            return;
+        }
+        var mode = LinkRules.resolve(a.getPadMode(), b.getPadMode());
+        if (mode == LinkMode.NONE) {
+            a.setStatus(PadStatus.NO_LINK_MODE);
+            b.setStatus(PadStatus.NO_LINK_MODE);
+            return;
+        }
+        a.setStatus(PadStatus.LINKED);
+        b.setStatus(PadStatus.LINKED);
+
+        switch (mode) {
+            case ENTITY_ONEWAY_TO_B -> trySend(levelA, a, b);
+            case ENTITY_ONEWAY_TO_A -> trySend(levelA, b, a);
+            case ENTITY_TWOWAY -> {
+                if (a.canSend() && b.canSend() && a.canReceive() && b.canReceive()
+                        && a.canPay(scanCost(a)) && b.canPay(scanCost(b))) {
+                    trySwap(levelA, a, b);
+                } else {
+                    // Each side that is ready scans; one whose partner cannot take the arrivals
+                    // just takes the scan cooldown. A send puts the sender on cooldown.
+                    trySend(levelA, a, b);
+                    trySend(levelA, b, a);
+                }
+            }
+            // Spatial swap is Phase 5. Until then a spatial pair does nothing.
+            case SPATIAL_TWOWAY, NONE -> {
+            }
+        }
+    }
+
+    /**
+     * One-way: entities in {@code from}'s area go to {@code to}. Area size is the sender's range.
+     * Both pads are in {@code level} (checked by {@link #tickPair}).
+     *
+     * <p>Whenever the sender is ready and can pay for a scan, it pays and scans once. Entities found
+     * are teleported at once: the sender pays the send cost, the receiver the receive cost, and the
+     * sender takes the send cooldown (receiving never has a cooldown). A scan that teleports
+     * nothing (nothing there, the partner cannot receive, or either pad cannot pay) costs only the
+     * scan and takes the scan cooldown.
+     */
+    private void trySend(ServerLevel level, TeleporterPadPart from, TeleporterPadPart to) {
+        if (!from.canSend()) {
+            return;
+        }
+        int range = from.getRange();
+        var src = from.getArea(range);
+        var dst = to.getArea(range);
+        long scan = scanCost(from);
+        if (src == null || dst == null || !from.canPay(scan)) {
+            return; // no energy for a scan: wait until there is
+        }
+        from.pay(scan);
+        var found = EntityTransfer.scan(level, src);
+        long[] cost = LinkRules.transferCosts(costs(), side(from), true, side(to), false);
+        if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
+            from.consumePulse(false);
+            from.startCooldown(cooldown(Config.SCAN_COOLDOWN.get(), from));
+            return;
+        }
+        from.consumePulse(true);
+        to.consumeReceivePulse();
+        EntityTransfer.move(found, src, level, dst);
+        TeleportSickness.apply(found);
+        log("send", from, to, found);
+        from.pay(cost[0]);
+        to.pay(cost[1]);
+        from.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), from));
+    }
+
+    /**
+     * Two-way: both pads pay for and run their scans, then each side's entities go to the other.
+     * A pad whose scan found something pays the send cost and takes the send cooldown; a pad that
+     * gets arrivals pays the receive cost. So if both scans found something, both pay scan, send
+     * and receive. If nothing is found, or either pad cannot pay, both pay only their scans and
+     * take the scan cooldown.
+     */
+    private void trySwap(ServerLevel level, TeleporterPadPart a, TeleporterPadPart b) {
+        // Each side's entities land in an area the size of their own pad's range.
+        var srcA = a.getArea(a.getRange());
+        var srcB = b.getArea(b.getRange());
+        var dstB = b.getArea(a.getRange());
+        var dstA = a.getArea(b.getRange());
+        if (srcA == null || srcB == null || dstA == null || dstB == null) {
+            return;
+        }
+        a.pay(scanCost(a));
+        b.pay(scanCost(b));
+        var foundA = EntityTransfer.scan(level, srcA);
+        var foundB = EntityTransfer.scan(level, srcB);
+        boolean aSends = !foundA.isEmpty();
+        boolean bSends = !foundB.isEmpty();
+        long[] cost = LinkRules.transferCosts(costs(), side(a), aSends, side(b), bSends);
+        int scanA = cooldown(Config.SCAN_COOLDOWN.get(), a);
+        int scanB = cooldown(Config.SCAN_COOLDOWN.get(), b);
+        if ((!aSends && !bSends) || !a.canPay(cost[0]) || !b.canPay(cost[1])) {
+            a.consumePulse(false);
+            b.consumePulse(false);
+            a.startCooldown(scanA);
+            b.startCooldown(scanB);
+            return;
+        }
+        a.consumePulse(aSends);
+        b.consumePulse(bSends);
+        if (aSends) {
+            b.consumeReceivePulse();
+        }
+        if (bSends) {
+            a.consumeReceivePulse();
+        }
+        EntityTransfer.move(foundA, srcA, level, dstB);
+        EntityTransfer.move(foundB, srcB, level, dstA);
+        TeleportSickness.apply(foundA);
+        TeleportSickness.apply(foundB);
+        log("swap", a, b, foundA);
+        log("swap", b, a, foundB);
+        a.pay(cost[0]);
+        b.pay(cost[1]);
+        a.startCooldown(aSends ? cooldown(Config.SEND_COOLDOWN.get(), a) : scanA);
+        b.startCooldown(bSends ? cooldown(Config.SEND_COOLDOWN.get(), b) : scanB);
+    }
+
+    static LinkRules.Costs costs() {
+        return new LinkRules.Costs(Config.SCAN_COST.get(), Config.SEND_COST.get(), Config.RECEIVE_COST.get(),
+                Config.COST_EXPONENT.get(), Config.SPEED_CARD_COST_INCREASE.get(), Config.ENERGY_CARD_DISCOUNT.get());
+    }
+
+    static long scanCost(TeleporterPadPart pad) {
+        return LinkRules.scanCost(costs(), side(pad));
+    }
+
+    static LinkRules.Side side(TeleporterPadPart pad) {
+        return new LinkRules.Side(pad.getRange(), pad.getAccelerationCards(), pad.getEnergyCards());
+    }
+
+    static int cooldown(int base, TeleporterPadPart pad) {
+        return LinkRules.cooldown(base, pad.getAccelerationCards(), Config.COOLDOWN_REDUCTION_PER_CARD.get());
+    }
+}

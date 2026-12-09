@@ -19,6 +19,15 @@ cd packages/mcsingularity
 
 Requires JDK 21. Gradle downloads a toolchain if one is missing.
 
+## Testing
+
+```
+./gradlew test runGameTestServer               # JUnit rules + in-game GameTests (also run in CI)
+./gradlew runClient -PquickPlay="New World"    # dev client straight into the dev world
+```
+
+In the dev client, a set of test rigs is built into the overworld on load, in lanes from x 16, z 16 (signs say what each tests). `/mcsdev testbed tp` goes there; `/mcsdev testbed rebuild [name]` resets rigs. Dev environment only.
+
 ## Releasing
 
 Releases follow the git-flow model:

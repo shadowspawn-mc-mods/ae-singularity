@@ -5,9 +5,9 @@
   "description": "MC Singularity: AE2 addon for NeoForge 1.21.1",
   "scripts": {
     "build": "./gradlew build",
-    "test": "./gradlew test",
+    "test": "./gradlew test runGameTestServer",
     "github.actions.build": "./gradlew build --no-daemon -Pmod_version=${PROJECT_VERSION:-0.0.0-MAIN}",
-    "github.actions.test": "./gradlew test --no-daemon",
+    "github.actions.test": "./gradlew test runGameTestServer --no-daemon",
     "github.actions.pack": "mkdir -p \"$ARTIFACT_OUTPUT_DIR\" && cp \"build/libs/mcsingularity-${PROJECT_VERSION}.jar\" \"$ARTIFACT_OUTPUT_DIR/\" && gitflow pack"
   },
   "author": "myrddraall",

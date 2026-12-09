@@ -1,0 +1,848 @@
+package io.github.myrddraall.mcsingularity.ae;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.jetbrains.annotations.Nullable;
+
+import appeng.api.config.Actionable;
+import appeng.api.config.PowerMultiplier;
+import appeng.api.ids.AEComponents;
+import appeng.api.implementations.items.IAEItemPowerStorage;
+import appeng.api.inventories.InternalInventory;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.IGridNodeListener;
+import appeng.api.networking.ticking.IGridTickable;
+import appeng.api.networking.ticking.TickRateModulation;
+import appeng.api.networking.ticking.TickingRequest;
+import appeng.api.parts.IPartCollisionHelper;
+import appeng.api.parts.IPartItem;
+import appeng.api.parts.IPartModel;
+import appeng.core.AppEng;
+import appeng.core.definitions.AEBlocks;
+import appeng.core.definitions.AEItems;
+import appeng.items.parts.PartModels;
+import appeng.menu.MenuOpener;
+import appeng.menu.locator.MenuLocators;
+import appeng.parts.PartModel;
+import appeng.parts.automation.UpgradeablePart;
+import appeng.util.SettingsFrom;
+import appeng.util.inv.AppEngInternalInventory;
+import appeng.util.inv.InternalInventoryHost;
+import appeng.util.inv.filter.IAEItemFilter;
+import appeng.api.upgrades.IUpgradeInventory;
+import appeng.api.inventories.ISegmentedInventory;
+import appeng.util.Platform;
+import net.minecraft.resources.ResourceLocation;
+import io.github.myrddraall.mcsingularity.Config;
+import io.github.myrddraall.mcsingularity.core.Box;
+import io.github.myrddraall.mcsingularity.core.Face;
+import io.github.myrddraall.mcsingularity.core.LinkRules;
+import io.github.myrddraall.mcsingularity.core.PadArea;
+import io.github.myrddraall.mcsingularity.core.PadActivity;
+import io.github.myrddraall.mcsingularity.core.PadMode;
+import io.github.myrddraall.mcsingularity.core.PadStatus;
+import io.github.myrddraall.mcsingularity.core.ReceiveMode;
+import io.github.myrddraall.mcsingularity.core.SendMode;
+import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * The teleporter pad: an AE2 cable-bus part. Holds one half of an entangled singularity pair;
+ * {@link PadGridService} links it to the pad holding the other half on the same grid.
+ */
+public class TeleporterPadPart extends UpgradeablePart implements IGridTickable, InternalInventoryHost {
+
+    @PartModels
+    public static final IPartModel MODEL = new PartModel(AppEng.makeId("part/energy_acceptor"));
+
+    private final AppEngInternalInventory singularityInv = new AppEngInternalInventory(this, 1, 1,
+            new SingularityFilter());
+    private final AppEngInternalInventory modeInv = new AppEngInternalInventory(this, 1, 1, new ModeFilter());
+    private final AppEngInternalInventory energyInv = new AppEngInternalInventory(this, 1, 1, new EnergyCellFilter());
+    /** Replaces AE2's upgrade inventory (see {@link #getUpgrades()}): cards stack in a slot. */
+    private final PadUpgradeInventory padUpgrades;
+
+    // Persisted
+    private double internalCharge;
+    private SendMode sendMode = SendMode.IGNORE;
+    private ReceiveMode receiveMode = ReceiveMode.IGNORE;
+    private int cooldown;
+    private boolean pendingPulse;
+    private boolean pendingReceivePulse;
+    private boolean lastPowered;
+
+    // Runtime, set by PadGridService each tick
+    private PadStatus status = PadStatus.OFFLINE;
+    private int cooldownMax = 1;
+    @Nullable
+    private TeleporterPadPart partner;
+
+    public TeleporterPadPart(IPartItem<?> partItem) {
+        super(partItem);
+        padUpgrades = new PadUpgradeInventory(this, partItem, getUpgradeSlots());
+        getMainNode().setIdlePowerUsage(1.0).addService(IGridTickable.class, this);
+        updateCellLimit();
+    }
+
+    /** The pad's own upgrade inventory, used by its menu, the Memory Card and everything here. */
+    @Override
+    public IUpgradeInventory getUpgrades() {
+        // AE2's constructor asks for upgrades before ours exists; it only needs a placeholder then.
+        return padUpgrades != null ? padUpgrades : super.getUpgrades();
+    }
+
+    @Override
+    public InternalInventory getSubInventory(ResourceLocation id) {
+        if (ISegmentedInventory.UPGRADES.equals(id)) {
+            return padUpgrades;
+        }
+        return super.getSubInventory(id);
+    }
+
+    // ---- Identity and capabilities -------------------------------------------------------------
+
+    /** Frequency of the held singularity, or 0 if none. */
+    public long getFrequency() {
+        var stack = singularityInv.getStackInSlot(0);
+        if (!AEItems.QUANTUM_ENTANGLED_SINGULARITY.is(stack)) {
+            return 0;
+        }
+        Long freq = stack.get(AEComponents.ENTANGLED_SINGULARITY_ID);
+        return freq == null ? 0 : freq;
+    }
+
+    public PadMode getPadMode() {
+        var stack = modeInv.getStackInSlot(0);
+        if (AEItems.SPATIAL_2_CELL_COMPONENT.is(stack) || AEItems.SPATIAL_16_CELL_COMPONENT.is(stack)
+                || AEItems.SPATIAL_128_CELL_COMPONENT.is(stack)) {
+            return PadMode.SPATIAL;
+        }
+        if (AEItems.CELL_COMPONENT_1K.is(stack) || AEItems.CELL_COMPONENT_4K.is(stack)
+                || AEItems.CELL_COMPONENT_16K.is(stack) || AEItems.CELL_COMPONENT_64K.is(stack)
+                || AEItems.CELL_COMPONENT_256K.is(stack)) {
+            return PadMode.ENTITY;
+        }
+        return PadMode.RECEIVE_ONLY;
+    }
+
+    /** Side length of the area cube. */
+    public int getRange() {
+        var stack = modeInv.getStackInSlot(0);
+        if (AEItems.CELL_COMPONENT_4K.is(stack) || AEItems.SPATIAL_16_CELL_COMPONENT.is(stack)) {
+            return 3;
+        }
+        if (AEItems.CELL_COMPONENT_16K.is(stack) || AEItems.SPATIAL_128_CELL_COMPONENT.is(stack)) {
+            return 5;
+        }
+        if (AEItems.CELL_COMPONENT_64K.is(stack)) {
+            return 7;
+        }
+        if (AEItems.CELL_COMPONENT_256K.is(stack)) {
+            return 9;
+        }
+        return 1;
+    }
+
+    public int getEnergyCards() {
+        return getUpgrades().getInstalledUpgrades(AEItems.ENERGY_CARD);
+    }
+
+    /** Blocks the area is pushed away from the pad face: one per Wireless Booster. */
+    public int getAreaDistance() {
+        return getUpgrades().getInstalledUpgrades(AEItems.WIRELESS_BOOSTER);
+    }
+
+    public int getAccelerationCards() {
+        return getUpgrades().getInstalledUpgrades(AEItems.SPEED_CARD);
+    }
+
+    /** The pad's block position, or null while it is not attached to a block. */
+    @Nullable
+    public BlockPos getPos() {
+        var be = getBlockEntity();
+        return be == null ? null : be.getBlockPos();
+    }
+
+    /** The server level the pad is in, or null on the client or while not attached to a block. */
+    @Nullable
+    public ServerLevel getServerLevel() {
+        var be = getBlockEntity();
+        return be != null && be.getLevel() instanceof ServerLevel level ? level : null;
+    }
+
+    /** The pad's area of effect, in its own block grid (the world grid for now); null if not placed. */
+    @Nullable
+    public Box getArea(int range) {
+        var pos = getPos();
+        var side = getSide();
+        if (pos == null || side == null) {
+            return null;
+        }
+        return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
+                getAreaDistance());
+    }
+
+    /** Grid online, powered and has a channel. */
+    public boolean isOnline() {
+        return getMainNode().isActive();
+    }
+
+    // ---- Redstone ------------------------------------------------------------------------------
+
+    public boolean canSend() {
+        return cooldown <= 0 && effectiveSendMode().allows(hasRedstoneSignal(), pendingPulse);
+    }
+
+    public boolean canReceive() {
+        // Receiving never has a cooldown: a pad's cooldown only holds back its own scans.
+        return effectiveReceiveMode().allows(hasRedstoneSignal(), pendingReceivePulse);
+    }
+
+    /** What sending does right now: NONE for a receive-only pad, else from the effective mode. */
+    public PadActivity getSendActivity() {
+        if (getPadMode() == PadMode.RECEIVE_ONLY) {
+            return PadActivity.NONE;
+        }
+        return effectiveSendMode().activity(hasRedstoneSignal(), pendingPulse);
+    }
+
+    /** What receiving does right now, from the effective mode. */
+    public PadActivity getReceiveActivity() {
+        return effectiveReceiveMode().activity(hasRedstoneSignal(), pendingReceivePulse);
+    }
+
+    private boolean hasRedstoneSignal() {
+        var host = getHost();
+        return host != null && host.hasRedstone();
+    }
+
+    private void markForSave() {
+        var host = getHost();
+        if (host != null) {
+            host.markForSave();
+        }
+    }
+
+    @Override
+    public boolean canConnectRedstone() {
+        return true;
+    }
+
+    @Override
+    public void onNeighborChanged(BlockGetter level, BlockPos pos, BlockPos neighbor) {
+        updateRedstone();
+    }
+
+    /**
+     * Arms a pulse-mode pad when its redstone signal turns on. Called on neighbour changes and every
+     * tick by {@link PadGridService}, so no edge is missed. A pulse waits out any cooldown. Send
+     * on pulse: the next scan uses it up whatever it finds. Scan on pulse: it lasts until something
+     * is sent (see {@link #consumePulse(boolean)}). Receive on pulse: it lasts until one send
+     * arrives (see {@link #consumeReceivePulse()}). The signal must go off and on again to arm a
+     * pulse once more.
+     */
+    public void updateRedstone() {
+        boolean powered = hasRedstoneSignal();
+        if (powered && !lastPowered) {
+            if (effectiveSendMode().isPulsed() && !pendingPulse) {
+                pendingPulse = true;
+                markForSave();
+            }
+            if (effectiveReceiveMode() == ReceiveMode.PULSE && !pendingReceivePulse) {
+                pendingReceivePulse = true;
+                markForSave();
+            }
+        }
+        if (powered != lastPowered) {
+            lastPowered = powered;
+            markForSave();
+        }
+    }
+
+    /**
+     * The pad scanned. Send on pulse: the pulse is used up whatever the scan found. Scan on pulse:
+     * only once something was sent.
+     */
+    public void consumePulse(boolean sent) {
+        if (pendingPulse && (sent || effectiveSendMode() != SendMode.SCAN_ON_PULSE)) {
+            pendingPulse = false;
+            markForSave();
+        }
+    }
+
+    /** A send arrived: a receive-on-pulse pad waits for the next pulse. */
+    public void consumeReceivePulse() {
+        if (pendingReceivePulse) {
+            pendingReceivePulse = false;
+            markForSave();
+        }
+    }
+
+    /** Redstone modes only apply with a Redstone Card installed; without one the pad always runs. */
+    public boolean hasRedstoneCard() {
+        return getUpgrades().getInstalledUpgrades(AEItems.REDSTONE_CARD) > 0;
+    }
+
+    /** The send mode in force: the chosen one with a Redstone Card, else IGNORE (always). */
+    public SendMode effectiveSendMode() {
+        return hasRedstoneCard() ? sendMode : SendMode.IGNORE;
+    }
+
+    /** The receive mode in force: the chosen one with a Redstone Card, else IGNORE (always). */
+    public ReceiveMode effectiveReceiveMode() {
+        return hasRedstoneCard() ? receiveMode : ReceiveMode.IGNORE;
+    }
+
+    /** The chosen send mode, kept while no Redstone Card is installed. */
+    public SendMode getSendMode() {
+        return sendMode;
+    }
+
+    public ReceiveMode getReceiveMode() {
+        return receiveMode;
+    }
+
+    public void cycleSendMode() {
+        var values = SendMode.values();
+        sendMode = values[(sendMode.ordinal() + 1) % values.length];
+        pendingPulse = false;
+        markForSave();
+    }
+
+    public void cycleReceiveMode() {
+        var values = ReceiveMode.values();
+        receiveMode = values[(receiveMode.ordinal() + 1) % values.length];
+        pendingReceivePulse = false;
+        markForSave();
+    }
+
+    // ---- Cooldown and status -------------------------------------------------------------------
+
+    public void tickCooldown() {
+        if (cooldown > 0) {
+            cooldown--;
+        }
+    }
+
+    public void startCooldown(int ticks) {
+        cooldown = ticks;
+        cooldownMax = Math.max(1, ticks);
+    }
+
+    public int getCooldown() {
+        return cooldown;
+    }
+
+    public int getCooldownMax() {
+        return cooldownMax;
+    }
+
+    public PadStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(PadStatus status) {
+        this.status = status;
+        if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE
+                && status != PadStatus.DIFFERENT_DIMENSION) {
+            partner = null;
+        }
+    }
+
+    /** The pad holding the other half of the pair, while both are on this grid. */
+    @Nullable
+    public TeleporterPadPart getPartner() {
+        if (partner != null && partner.getBlockEntity() == null) {
+            partner = null; // removed from the world without the grid telling us yet
+        }
+        return partner;
+    }
+
+    public void setPartner(@Nullable TeleporterPadPart partner) {
+        this.partner = partner;
+    }
+
+    // ---- Energy --------------------------------------------------------------------------------
+
+    private boolean hasCreativeCell() {
+        return AEBlocks.CREATIVE_ENERGY_CELL.is(energyInv.getStackInSlot(0));
+    }
+
+    /** The internal buffer is one more cell of the inserted kind; with no cells it has its own size. */
+    private double internalMax() {
+        var stack = energyInv.getStackInSlot(0);
+        return stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty() && !hasCreativeCell()
+                ? ps.getAEMaxPower(stack) : Config.INTERNAL_BUFFER.get();
+    }
+
+    // A stack of cells shares one charge value (they only stack at the same charge), so each AE2
+    // call below works per cell and the totals are scaled by the stack size.
+
+    private double externalCharge() {
+        var stack = energyInv.getStackInSlot(0);
+        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAECurrentPower(stack) * stack.getCount() : 0;
+    }
+
+    private double externalMax() {
+        var stack = energyInv.getStackInSlot(0);
+        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAEMaxPower(stack) * stack.getCount() : 0;
+    }
+
+    public double getStoredEnergy() {
+        return hasCreativeCell() ? Double.MAX_VALUE : internalCharge + externalCharge();
+    }
+
+    public double getMaxEnergy() {
+        return hasCreativeCell() ? Double.MAX_VALUE : internalMax() + externalMax();
+    }
+
+    public boolean canPay(long cost) {
+        return hasCreativeCell() || getStoredEnergy() >= cost;
+    }
+
+    /** Takes {@code cost} from the buffer and the cells in proportion to what each holds, so they drain evenly. */
+    public void pay(long cost) {
+        if (hasCreativeCell() || cost <= 0) {
+            return;
+        }
+        double stored = getStoredEnergy();
+        double remaining = cost;
+        var stack = energyInv.getStackInSlot(0);
+        if (stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty() && stored > 0) {
+            int cells = stack.getCount();
+            double fromCells = cost * externalCharge() / stored;
+            remaining -= ps.extractAEPower(stack, fromCells / cells, Actionable.MODULATE) * cells;
+        }
+        if (remaining > 0) {
+            double fromBuffer = Math.min(remaining, internalCharge);
+            internalCharge -= fromBuffer;
+            remaining -= fromBuffer;
+        }
+        if (remaining > 0 && stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
+            ps.extractAEPower(stack, remaining / stack.getCount(), Actionable.MODULATE); // rounding
+        }
+        markForSave();
+        wakeUp();
+    }
+
+    /** AE per tick one inserted cell charges at (AE2's own rates), or 0 with no cells. */
+    private double cellRate() {
+        var stack = energyInv.getStackInSlot(0);
+        if (AEBlocks.DENSE_ENERGY_CELL.is(stack)) {
+            return Config.DENSE_ENERGY_CELL_CHARGE_RATE.get();
+        }
+        if (AEBlocks.ENERGY_CELL.is(stack)) {
+            return Config.ENERGY_CELL_CHARGE_RATE.get();
+        }
+        return 0;
+    }
+
+    /** One cell's rate: the inserted cells' rate, or the buffer's own rate with no cells. */
+    private double unitRate() {
+        double cell = cellRate();
+        return cell > 0 ? cell : Config.CHARGE_RATE.get();
+    }
+
+    /**
+     * How many cells charge at once, the buffer counting as one: one by default, and each Equal
+     * Distribution Card adds one more.
+     */
+    private int chargingCells() {
+        int cells = hasCreativeCell() ? 0 : energyInv.getStackInSlot(0).getCount();
+        return LinkRules.parallelCells(1 + cells, getUpgrades().getInstalledUpgrades(AEItems.EQUAL_DISTRIBUTION_CARD));
+    }
+
+    /** AE per tick the buffer and the cells draw together while not full. */
+    private double maxChargeRate() {
+        return unitRate() * chargingCells();
+    }
+
+    /**
+     * What the pad screen shows about this pad. Receive cost is for arrivals from {@code partner}'s
+     * area, or from an area this pad's size with no partner.
+     */
+    public PadStats getStats(@Nullable TeleporterPadPart partner) {
+        var b = PadStats.builder();
+        boolean creative = hasCreativeCell();
+        boolean online = isOnline();
+        var stack = energyInv.getStackInSlot(0);
+        int kind = AEBlocks.CREATIVE_ENERGY_CELL.is(stack) ? 3 : AEBlocks.DENSE_ENERGY_CELL.is(stack) ? 2
+                : AEBlocks.ENERGY_CELL.is(stack) ? 1 : 0;
+        var upgrades = getUpgrades();
+        int accel = getAccelerationCards();
+        int energyCards = getEnergyCards();
+        int capacity = upgrades.getInstalledUpgrades(AEItems.CAPACITY_CARD);
+        int equal = upgrades.getInstalledUpgrades(AEItems.EQUAL_DISTRIBUTION_CARD);
+        int cells = creative ? 0 : stack.getCount();
+
+        b.creative(creative).energy(getStoredEnergy(), getMaxEnergy());
+        b.internal(creative ? 0 : internalCharge, internalMax(), creative || !online ? 0 : getChargeRate());
+        b.cells(cells, getMaxEnergyCells(), Config.SPEC.isLoaded() ? Config.BASE_ENERGY_CELLS.get() : 1, kind);
+        b.cellsEnergy(creative ? 0 : externalCharge(), creative ? 0 : externalMax(), unitRate(),
+                creative ? 0 : chargingCells(), 0);
+        b.cards(accel, energyCards, capacity, equal);
+        b.area(getAreaDistance());
+        if (!creative) {
+            b.rates(unitRate(), maxChargeRate());
+        }
+
+        if (Config.SPEC.isLoaded()) {
+            int scan = Config.SCAN_COOLDOWN.get();
+            int send = Config.SEND_COOLDOWN.get();
+            b.cooldowns(scan, PadGridService.cooldown(scan, this), send, PadGridService.cooldown(send, this));
+            var costs = PadGridService.costs();
+            var me = PadGridService.side(this);
+            var plain = new LinkRules.Side(getRange(), 0, 0);
+            int senderRange = partner != null ? partner.getRange() : getRange();
+            var sender = new LinkRules.Side(senderRange, 0, 0);
+            b.costs(LinkRules.scanCost(costs, me),
+                    LinkRules.transferCosts(costs, me, true, plain, false)[0],
+                    LinkRules.transferCosts(costs, sender, true, me, false)[1],
+                    LinkRules.scanCost(costs, plain),
+                    LinkRules.transferCosts(costs, plain, true, plain, false)[0],
+                    LinkRules.transferCosts(costs, sender, true, plain, false)[1]);
+            b.percents((int) Math.round(accel * Config.SPEED_CARD_COST_INCREASE.get() * 100),
+                    (int) Math.round(Math.min(1, energyCards * Config.ENERGY_CARD_DISCOUNT.get()) * 100),
+                    (int) Math.round(Math.min(1, accel * Config.COOLDOWN_REDUCTION_PER_CARD.get()) * 100));
+        }
+        return b.build();
+    }
+
+    /** AE drawn from the grid per tick while charging: the internal buffer and the cells, if not full. */
+    public double getChargeRate() {
+        if (hasCreativeCell()) {
+            return 0;
+        }
+        return isFull() ? 0 : maxChargeRate();
+    }
+
+    public boolean isCharging() {
+        return isOnline() && !isFull();
+    }
+
+    private boolean isFull() {
+        return hasCreativeCell() || (internalCharge >= internalMax() && externalCharge() >= externalMax());
+    }
+
+    private void wakeUp() {
+        getMainNode().ifPresent((grid, node) -> grid.getTickManager().wakeDevice(node));
+    }
+
+
+    @Override
+    public TickingRequest getTickingRequest(IGridNode node) {
+        return new TickingRequest(1, 20, isFull());
+    }
+
+    @Override
+    public TickRateModulation tickingRequest(IGridNode node, int ticksSinceLastCall) {
+        if (!isOnline() || isFull()) {
+            return TickRateModulation.SLEEP;
+        }
+        var grid = node.getGrid();
+        if (grid == null) {
+            return TickRateModulation.SLEEP;
+        }
+        var energy = grid.getEnergyService();
+
+        // Buffer and cells charge as one pool, each share in proportion to its room, so they fill evenly.
+        double roomInternal = Math.max(0, internalMax() - internalCharge);
+        double roomCells = Math.max(0, externalMax() - externalCharge());
+        double want = Math.min(maxChargeRate() * ticksSinceLastCall, roomInternal + roomCells);
+        if (want > 0) {
+            double got = energy.extractAEPower(want, Actionable.MODULATE, PowerMultiplier.CONFIG);
+            double toInternal = Math.min(roomInternal, got * roomInternal / (roomInternal + roomCells));
+            internalCharge += toInternal;
+            double leftover = got - toInternal;
+            var stack = energyInv.getStackInSlot(0);
+            if (leftover > 0 && stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
+                int cells = stack.getCount();
+                leftover = ps.injectAEPower(stack, leftover / cells, Actionable.MODULATE) * cells;
+            }
+            if (leftover > 0) {
+                energy.injectPower(leftover, Actionable.MODULATE); // rounding: give it back
+            }
+        }
+        markForSave();
+        return isFull() ? TickRateModulation.SLEEP : TickRateModulation.URGENT;
+    }
+
+    @Override
+    protected void onMainNodeStateChanged(IGridNodeListener.State reason) {
+        super.onMainNodeStateChanged(reason);
+        if (isOnline()) {
+            wakeUp();
+        }
+    }
+
+    // ---- Inventories ---------------------------------------------------------------------------
+
+    public InternalInventory getSingularityInventory() {
+        return singularityInv;
+    }
+
+    public InternalInventory getModeInventory() {
+        return modeInv;
+    }
+
+    public InternalInventory getEnergyInventory() {
+        return energyInv;
+    }
+
+    @Override
+    public void saveChangedInventory(AppEngInternalInventory inv) {
+        markForSave();
+    }
+
+    @Override
+    public void onChangeInventory(AppEngInternalInventory inv, int slot) {
+        if (inv == energyInv) {
+            // The buffer is sized like the inserted cell, so taking cells out can shrink it.
+            internalCharge = Math.min(internalCharge, internalMax());
+            markForSave();
+            wakeUp();
+        } else if (inv == padUpgrades) {
+            updateCellLimit();
+            dropExcessCells();
+            upgradesChanged();
+            wakeUp();
+        }
+    }
+
+    /** Cells the energy slot takes: the base plus some per Capacity Card. */
+    public int getMaxEnergyCells() {
+        if (!Config.SPEC.isLoaded()) {
+            return 1;
+        }
+        int cards = padUpgrades == null ? 0 : padUpgrades.getInstalledUpgrades(AEItems.CAPACITY_CARD);
+        return Math.max(1, Config.BASE_ENERGY_CELLS.get() + cards * Config.CELLS_PER_CAPACITY_CARD.get());
+    }
+
+    private void updateCellLimit() {
+        energyInv.setMaxStackSize(0, getMaxEnergyCells());
+    }
+
+    /** A Capacity Card came out: the cells that no longer fit drop at the pad. */
+    private void dropExcessCells() {
+        var stack = energyInv.getStackInSlot(0);
+        int excess = stack.getCount() - getMaxEnergyCells();
+        var level = getServerLevel();
+        var pos = getPos();
+        if (excess <= 0 || level == null || pos == null) {
+            return;
+        }
+        var dropped = stack.copyWithCount(excess);
+        energyInv.setItemDirect(0, stack.copyWithCount(stack.getCount() - excess));
+        Platform.spawnDrops(level, pos, List.of(dropped));
+    }
+
+    @Override
+    protected int getUpgradeSlots() {
+        return 5;
+    }
+
+    @Override
+    public void addAdditionalDrops(List<ItemStack> drops, boolean wrenched) {
+        super.addAdditionalDrops(drops, wrenched);
+        for (var stack : padUpgrades) {
+            if (!stack.isEmpty()) {
+                drops.add(stack);
+            }
+        }
+        for (var inv : List.of(singularityInv, modeInv, energyInv)) {
+            var stack = inv.getStackInSlot(0);
+            if (!stack.isEmpty()) {
+                drops.add(stack);
+            }
+        }
+    }
+
+    @Override
+    public void clearContent() {
+        super.clearContent();
+        padUpgrades.clear();
+        singularityInv.clear();
+        modeInv.clear();
+        energyInv.clear();
+    }
+
+    // ---- Persistence ---------------------------------------------------------------------------
+
+    @Override
+    public void readFromNBT(CompoundTag data, HolderLookup.Provider registries) {
+        super.readFromNBT(data, registries);
+        // Same key as AE2's: AE2 just read it into its own inventory, which the pad does not use.
+        padUpgrades.readFromNBT(data, "upgrades", registries);
+        super.getUpgrades().clear();
+        singularityInv.readFromNBT(data, "singularity", registries);
+        modeInv.readFromNBT(data, "mode", registries);
+        updateCellLimit();
+        energyInv.readFromNBT(data, "energy", registries);
+        internalCharge = data.getDouble("internalCharge");
+        sendMode = readEnum(SendMode.class, data.getString("sendMode"), SendMode.IGNORE);
+        receiveMode = readEnum(ReceiveMode.class, data.getString("receiveMode"), ReceiveMode.IGNORE);
+        cooldown = data.getInt("cooldown");
+        pendingPulse = data.getBoolean("pendingPulse");
+        pendingReceivePulse = data.getBoolean("pendingReceivePulse");
+        lastPowered = data.getBoolean("lastPowered");
+    }
+
+    @Override
+    public void writeToNBT(CompoundTag data, HolderLookup.Provider registries) {
+        super.writeToNBT(data, registries);
+        padUpgrades.writeToNBT(data, "upgrades", registries); // replaces AE2's (empty) one
+        singularityInv.writeToNBT(data, "singularity", registries);
+        modeInv.writeToNBT(data, "mode", registries);
+        energyInv.writeToNBT(data, "energy", registries);
+        data.putDouble("internalCharge", internalCharge);
+        data.putString("sendMode", sendMode.name());
+        data.putString("receiveMode", receiveMode.name());
+        data.putInt("cooldown", cooldown);
+        data.putBoolean("pendingPulse", pendingPulse);
+        data.putBoolean("pendingReceivePulse", pendingReceivePulse);
+        data.putBoolean("lastPowered", lastPowered);
+    }
+
+    private static <E extends Enum<E>> E readEnum(Class<E> type, String name, E fallback) {
+        try {
+            return Enum.valueOf(type, name);
+        } catch (IllegalArgumentException e) {
+            return fallback;
+        }
+    }
+
+    // ---- Memory Card ---------------------------------------------------------------------------
+
+    @Override
+    public void exportSettings(SettingsFrom mode, DataComponentMap.Builder builder) {
+        super.exportSettings(mode, builder);
+        if (mode == SettingsFrom.MEMORY_CARD) {
+            builder.set(ModRegistries.EXPORTED_PAD_SETTINGS.get(), new PadSettings(sendMode, receiveMode,
+                    itemIn(modeInv), itemIn(energyInv)));
+        }
+    }
+
+    @Override
+    public void importSettings(SettingsFrom mode, DataComponentMap input, @Nullable Player player) {
+        super.importSettings(mode, input, player);
+        var settings = input.get(ModRegistries.EXPORTED_PAD_SETTINGS.get());
+        if (mode != SettingsFrom.MEMORY_CARD || settings == null) {
+            return;
+        }
+        sendMode = settings.sendMode();
+        receiveMode = settings.receiveMode();
+        pendingPulse = false;
+        pendingReceivePulse = false;
+        if (player != null) {
+            restoreSlot(modeInv, settings.modeComponent(), player);
+            restoreSlot(energyInv, settings.energyCell(), player);
+        }
+        markForSave();
+    }
+
+    private static Optional<Item> itemIn(InternalInventory inv) {
+        var stack = inv.getStackInSlot(0);
+        return stack.isEmpty() ? Optional.empty() : Optional.of(stack.getItem());
+    }
+
+    /**
+     * Makes the slot hold {@code wanted} (or nothing), like AE2 does for upgrade cards. In creative
+     * the item is created; in survival it is taken from the player's inventory, and the item it
+     * replaces goes back to the player. If the player has no matching item, the slot is unchanged.
+     */
+    private static void restoreSlot(InternalInventory inv, Optional<Item> wanted, Player player) {
+        var current = inv.getStackInSlot(0);
+        if (wanted.isEmpty() ? current.isEmpty() : current.is(wanted.get())) {
+            return;
+        }
+        ItemStack replacement = ItemStack.EMPTY;
+        if (wanted.isPresent()) {
+            var item = wanted.get();
+            if (player.getAbilities().instabuild) {
+                replacement = new ItemStack(item);
+            } else {
+                var playerInv = player.getInventory();
+                for (int i = 0; i < playerInv.getContainerSize(); i++) {
+                    if (playerInv.getItem(i).is(item)) {
+                        replacement = playerInv.removeItem(i, 1);
+                        break;
+                    }
+                }
+                if (replacement.isEmpty()) {
+                    return;
+                }
+            }
+        }
+        var removed = inv.extractItem(0, Integer.MAX_VALUE, false);
+        if (!removed.isEmpty() && !player.getAbilities().instabuild) {
+            player.getInventory().placeItemBackInInventory(removed);
+        }
+        if (!replacement.isEmpty()) {
+            inv.insertItem(0, replacement, false);
+        }
+    }
+
+    // ---- Interaction and rendering -------------------------------------------------------------
+
+    @Override
+    public boolean onUseWithoutItem(Player player, Vec3 pos) {
+        if (!isClientSide()) {
+            MenuOpener.open(TeleporterPadMenu.TYPE, player, MenuLocators.forPart(this));
+        }
+        return true;
+    }
+
+    @Override
+    public IPartModel getStaticModels() {
+        return MODEL;
+    }
+
+    @Override
+    public void getBoxes(IPartCollisionHelper bch) {
+        bch.addBox(2, 2, 14, 14, 14, 16);
+        bch.addBox(4, 4, 12, 12, 12, 14);
+    }
+
+    @Override
+    public float getCableConnectionLength(appeng.api.util.AECableType cable) {
+        return 2;
+    }
+
+    // ---- Slot filters --------------------------------------------------------------------------
+
+    private static final class SingularityFilter implements IAEItemFilter {
+        @Override
+        public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
+            return AEItems.QUANTUM_ENTANGLED_SINGULARITY.is(stack)
+                    && stack.has(AEComponents.ENTANGLED_SINGULARITY_ID);
+        }
+    }
+
+    private static final class ModeFilter implements IAEItemFilter {
+        @Override
+        public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
+            return AEItems.CELL_COMPONENT_1K.is(stack) || AEItems.CELL_COMPONENT_4K.is(stack)
+                    || AEItems.CELL_COMPONENT_16K.is(stack) || AEItems.CELL_COMPONENT_64K.is(stack)
+                    || AEItems.CELL_COMPONENT_256K.is(stack) || AEItems.SPATIAL_2_CELL_COMPONENT.is(stack)
+                    || AEItems.SPATIAL_16_CELL_COMPONENT.is(stack) || AEItems.SPATIAL_128_CELL_COMPONENT.is(stack);
+        }
+    }
+
+    private static final class EnergyCellFilter implements IAEItemFilter {
+        @Override
+        public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
+            return AEBlocks.ENERGY_CELL.is(stack) || AEBlocks.DENSE_ENERGY_CELL.is(stack)
+                    || AEBlocks.CREATIVE_ENERGY_CELL.is(stack);
+        }
+    }
+}

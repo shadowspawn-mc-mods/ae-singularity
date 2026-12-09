@@ -28,7 +28,7 @@ Behaviour to keep:
   - Quantum Entangled Singularity (the link key; the slot only accepts singularities that have a `freq`)
   - mode component (sets mode and range)
   - energy cell (external buffer)
-  - 5 upgrade slots (Energy Card, Acceleration Card)
+  - 5 upgrade slots: Acceleration (max 4), Energy (4), Redstone (1), Capacity (3) and Equal Distribution (3) Cards, and Wireless Boosters (3)
 - **Mode from the component in the mode slot:**
   - empty: receive only
   - 1k–256k cell component: entity send/receive, range 1/3/5/7/9 (1k gives 1)
@@ -40,11 +40,24 @@ Behaviour to keep:
   - `ENTITY_TWOWAY` (swap)
   - `SPATIAL_TWOWAY` (stub in the old code; **in scope for v1**, see Phase 5)
 - **Energy.**
-  - The pad charges an internal buffer plus the energy cell from the grid at `chargeRate × (1 + accel cards × reduction)`.
-  - Cost is `cost × range³ × max(0, 1 − energyCards × 0.25)`.
-  - Both ends must be able to pay before anything moves.
-- **Cooldowns.** Separate scan, send, receive and spatial cooldowns. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.
-- **Redstone.** The send mode can be IGNORE, HIGH, LOW or PULSE; PULSE latches a pending pulse. The receive mode can be IGNORE, HIGH or LOW.
+  - The internal buffer is one more cell of the inserted kind: same size (200k Energy Cell, 1.6M Dense) and rate (AE2's: 800, 1600). With no cells it holds `internalBuffer` (50k) and charges at `chargeRate` (200). A Creative Energy Cell makes the pad infinite.
+  - The energy slot takes `baseEnergyCells` (1) cells plus `cellsPerCapacityCard` (1) per Capacity Card (max 3). Removing a card drops the cells that no longer fit.
+  - The buffer and cells charge as one pool at one cell's rate × cells charging (1, +1 per Equal Distribution Card, max 3). Charge goes to each in proportion to its room and costs come from each in proportion to what it holds, so they fill and drain evenly.
+  - Upgrade slots (5) take a stack of one card type each, up to `upgradeCardStack` (4); per-card maximums still apply.
+  - Each cost is `perBlock × volume^costExponent` (default 1.35, AE2 spatial's no-pylon exponent).
+  - Scan cost: every scan, paid by the scanning pad on its own area; no energy for a scan, no scan.
+  - Send cost: the pad whose scan found something, on its own area. Receive cost: the pad that gets arrivals, on the sender's area.
+  - Acceleration Cards (max 4) shorten cooldowns and raise the pad's scan and send costs (`speedCardCostIncrease`, 25% per card).
+  - Energy Cards (max 4) cut everything the pad pays (`energyCardDiscount`, 15% per card).
+  - On scan and send the changes add up: 4 Acceleration (+100%) and 2 Energy (-30%) cost 170%.
+  - Wireless Boosters (max 3) push the pad's area one block further from its face each.
+  - A two-way swap where both scans find something: both pads pay scan, send and receive.
+  - Both ends must be able to pay before anything moves; if not, only the scans are paid.
+- **Cooldowns.** When the cooldown is over the pad scans. A scan that finds nothing, or whose teleport is refused for any reason (partner not receiving, can't pay, immune), pays only the scan and adds `scanCooldown` (20 t). A scan that finds entities teleports at once and adds `sendCooldown` (40 t). A cooldown only holds back the pad's own scans; receiving never has one. Acceleration Cards reduce both (`cooldownReductionPerCard`, 20% per card). Existing cooldowns rescale when the max changes. Spatial uses `spatialCooldown`.
+- **Redstone** (only with a Redstone Card; without one the pad always runs).
+  - Send: always, high signal, low signal, send on pulse (one pulse, one scan), scan on pulse (one pulse starts scanning until something is sent), never.
+  - Receive: always, high signal, low signal, receive on pulse (one arrival per pulse), never.
+  - A pulse is a rising edge; it waits out any cooldown.
 - **Teleport mechanics.**
   - Passengers are handled: the vehicle is teleported first and riders remount.
   - Entity chunks at both ends are loaded for the duration of the transfer.
@@ -168,6 +181,57 @@ Tracking where each singularity is breaks into three parts.
 - Entity send, receive and two-way swap
 - Placeholder model; lang
 - Done when: two pads on one cable network teleport a player and mobs in survival with correct costs
+
+Phase 1 status (branch `feature/phase-1-pad`): **done, closing out** (merge into `main`).
+- [x] `core` rules with JUnit tests: area (with booster offset), transfer mapping, link modes, costs, card factors, cell parallelism, cooldowns, redstone modes
+- [x] `TeleporterPadPart`:
+  - singularity, mode-component and energy-cell slots
+  - 5 upgrade slots that stack one card type each, up to `upgradeCardStack` (4)
+  - grid charging (internal buffer as one more cell, one charging pool)
+  - NBT
+- [x] `PadGridService`: pairs by singularity frequency per grid; statuses; one-way, two-way swap and receive-only; the scan / send cooldown model above
+- [x] Energy: scan, send and receive costs on `volume^1.35`; card changes add up; both ends must be able to pay
+- [x] Redstone: all send and receive modes above, gated by the Redstone Card
+- [x] Menu and screen:
+  - layout: this pad left, partner view-only right, singularity centre
+  - energy and cooldown bars
+  - mode line, plus effective send / receive state lines for both pads
+  - link status
+  - redstone mode buttons, shown only with a Redstone Card
+  - own energy-slot icon
+  - tooltips with fixed lines:
+    - cooldown: remaining, scan, send
+    - energy: stored, charging, max input, cells, cells in parallel, scan / send / receive cost
+    - area: size, booster offset
+    - link: status, singularity ID
+  - card effects in tooltips are shown as equations, e.g. `(120 AE + 100% - 30% = 170%)`
+- [x] Teleportation sickness (one custom effect, no vanilla nausea):
+  - each teleport sets it to full length (200 t), with teleport immunity for the first 100 t
+  - +1 level per teleport while sick, up to V; it wears off a level at a time without new immunity
+  - slows from level III (-15%/level)
+  - blocks pearls, chorus fruit and endermen while immune (portals optional, commands never)
+  - items get the immunity via entity data
+  - client: camera sway and FOV warp per level, blindness flashes from IV, icon with the level that turns green when immunity ends
+  - all configurable
+- [x] Memory Card: copies redstone modes, upgrade cards, mode component and energy cell (taken from the player's inventory in survival). Never copies the singularity.
+- [x] GameTests (29, also run in CI):
+  - linking, statuses, separate networks
+  - one-way, receive-only, swap and bounce-back
+  - every redstone mode
+  - scan and send cooldowns; receiving ignores the cooldown
+  - cards stacking; Capacity, Equal Distribution, Acceleration and Wireless Boosters
+  - buffer sizing and even charging
+  - Memory Card
+  - menu slots
+  - sickness
+- [x] Dev:
+  - `./gradlew runClient -PquickPlay="New World"` joins a world on launch
+  - `dev/Testbed` builds versioned test rigs into the dev world (lanes from 16, 16; `/mcsdev testbed tp | rebuild [name]`)
+- [x] Hand tested in the dev client
+- Changes from the old mod:
+  - the cooldown applies the per-card reduction once (the old formula multiplied it by range³)
+  - a one-way move on a two-way link is charged the one-way price
+- Left for later phases: real model and textures (Phase 6), area preview (Phase 3), passengers and cross-dimension (Phase 2).
 
 **Phase 2: Cross-dimension and quantum bridges**
 - Cross-dimension transfer through `Entity.changeDimension(DimensionTransition)` (the 1.21 API)
