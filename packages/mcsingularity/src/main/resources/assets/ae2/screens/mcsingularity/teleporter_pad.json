@@ -33,7 +33,9 @@
     "partner_storage_slot_bg": { "left": 129, "top": 14 },
     "partner_cooldown_bar_bg": { "left": 147, "top": 15 },
     "partner_cooldown_bar": { "left": 147, "top": 15 },
-    "link_status_tooltip": { "left": 58, "top": 59, "width": 60, "height": 6 }
+    "link_status_tooltip": { "left": 58, "top": 59, "width": 60, "height": 6 },
+    "mode_this_tooltip": { "left": 11, "top": 43, "width": 60, "height": 5 },
+    "mode_other_tooltip": { "left": 105, "top": 43, "width": 60, "height": 5 }
   },
   "text": {
     "player_inventory_title": {

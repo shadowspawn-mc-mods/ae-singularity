@@ -39,6 +39,8 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     private final RedstoneModeButton sendButton;
     private final RedstoneModeButton receiveButton;
     private final TooltipArea linkTooltip;
+    private final TooltipArea areaTooltip;
+    private final TooltipArea partnerAreaTooltip;
 
     public TeleporterPadScreen(TeleporterPadMenu menu, Inventory playerInventory, Component title,
             ScreenStyle style) {
@@ -65,6 +67,11 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         // Over the link status under the singularity: the singularity's ID.
         linkTooltip = new TooltipArea(60, 6);
         widgets.add("link_status_tooltip", linkTooltip);
+        // Over each side's mode line ("Entity 3x3x3"): the area's size and offset.
+        areaTooltip = new TooltipArea(60, 5);
+        widgets.add("mode_this_tooltip", areaTooltip);
+        partnerAreaTooltip = new TooltipArea(60, 5);
+        widgets.add("mode_other_tooltip", partnerAreaTooltip);
 
         sendButton = addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.send", () -> menu.sendMode,
                 menu::cycleSendMode));
@@ -119,6 +126,9 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         setTextContent("mode_this", modeText(menu.padMode, menu.range));
         setTextContent("mode_other", modeText(menu.partnerPadMode, menu.partnerRange));
         setTextHidden("mode_other", !partner);
+        areaTooltip.setTooltip(areaText(menu.padMode, menu.range, menu.stats));
+        partnerAreaTooltip.setTooltip(partner ? areaText(menu.partnerPadMode, menu.partnerRange, menu.partnerStats)
+                : List.of());
         activity("send_this", "send", menu.sendActivity, true);
         activity("receive_this", "receive", menu.receiveActivity, true);
         activity("send_other", "send", menu.partnerSendActivity, partner);
@@ -302,6 +312,25 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         lines.add(line("energy.receive", value(ae(s.receiveCost())), percentEquation(ae(s.receiveCostBase()),
                 -s.energyPercent())));
         return lines;
+    }
+
+    private static List<Component> areaText(PadMode mode, int range, PadStats s) {
+        if (mode == null) {
+            return List.of();
+        }
+        var size = mode == PadMode.RECEIVE_ONLY ? line("area.size_sender")
+                : line("area.size", value(range + "\u00d7" + range + "\u00d7" + range));
+        int boosters = s.areaDistance();
+        var why = boosters > 0 ? Component.literal("(").withStyle(ChatFormatting.GRAY)
+                .append(Component.literal(plural("boosters", boosters)).withStyle(ChatFormatting.GREEN))
+                .append(Component.literal(")").withStyle(ChatFormatting.GRAY)) : Component.empty();
+        return List.of(Component.translatable("gui.mcsingularity.tt.area.title"), size,
+                line("area.offset", value(plural("blocks", boosters)), why));
+    }
+
+    /** "1 block" / "3 blocks". */
+    private static String plural(String key, int count) {
+        return Component.translatable("gui.mcsingularity.tt." + key + (count == 1 ? ".one" : ""), count).getString();
     }
 
     private static int percent(double stored, double max) {

@@ -491,6 +491,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         b.cellsEnergy(creative ? 0 : externalCharge(), creative ? 0 : externalMax(), unitRate(),
                 creative ? 0 : chargingCells(), 0);
         b.cards(accel, energyCards, capacity, equal);
+        b.area(getAreaDistance());
         if (!creative) {
             b.rates(unitRate(), maxChargeRate());
         }

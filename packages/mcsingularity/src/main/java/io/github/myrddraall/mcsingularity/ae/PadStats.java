@@ -16,7 +16,8 @@ public record PadStats(double[] v) implements PacketWritable {
             CELLS_MAX = 11, CELL_RATE = 12, PARALLEL = 13, CELLS_RATE = 14, ACCELERATION = 15, ENERGY_CARDS = 16,
             CAPACITY = 17, EQUAL_DISTRIBUTION = 18, SCAN_BASE = 19, SCAN = 20, SEND_BASE = 21, SEND = 22,
             SCAN_COST = 23, SEND_COST = 24, RECEIVE_COST = 25, SCAN_COST_BASE = 26, SEND_COST_BASE = 27,
-            RECEIVE_COST_BASE = 28, SPEED_PERCENT = 29, ENERGY_PERCENT = 30, COOLDOWN_PERCENT = 31, UNIT_RATE = 32, MAX_RATE = 33, COUNT = 34;
+            RECEIVE_COST_BASE = 28, SPEED_PERCENT = 29, ENERGY_PERCENT = 30, COOLDOWN_PERCENT = 31, UNIT_RATE = 32, MAX_RATE = 33,
+            AREA_DISTANCE = 34, COUNT = 35;
 
     public static final PadStats EMPTY = new PadStats(new double[COUNT]);
 
@@ -83,6 +84,8 @@ public record PadStats(double[] v) implements PacketWritable {
     public double unitRate() { return v[UNIT_RATE]; }
     /** AE/t the pad charges at with the buffer and every cell charging. */
     public double maxRate() { return v[MAX_RATE]; }
+    /** Blocks the area is pushed out from the pad face (one per Wireless Booster). */
+    public int areaDistance() { return (int) v[AREA_DISTANCE]; }
     public int accelerationCards() { return (int) v[ACCELERATION]; }
     public int energyCards() { return (int) v[ENERGY_CARDS]; }
     public int capacityCards() { return (int) v[CAPACITY]; }
@@ -143,6 +146,9 @@ public record PadStats(double[] v) implements PacketWritable {
         }
         public Builder rates(double unit, double max) {
             return set(UNIT_RATE, unit).set(MAX_RATE, max);
+        }
+        public Builder area(int distance) {
+            return set(AREA_DISTANCE, distance);
         }
         public Builder percents(int speed, int energy, int cooldown) {
             return set(SPEED_PERCENT, speed).set(ENERGY_PERCENT, energy).set(COOLDOWN_PERCENT, cooldown);
