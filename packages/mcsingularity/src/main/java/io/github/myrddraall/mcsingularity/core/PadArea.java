@@ -9,7 +9,12 @@ public final class PadArea {
 
     /** @param padX,padY,padZ block position of the block the pad part sits in */
     public static Box of(int padX, int padY, int padZ, Face face, int range) {
-        int offset = Math.round(range / 2f);
+        return of(padX, padY, padZ, face, range, 0);
+    }
+
+    /** The area pushed {@code distance} more blocks away from the pad face (Wireless Boosters). */
+    public static Box of(int padX, int padY, int padZ, Face face, int range, int distance) {
+        int offset = Math.round(range / 2f) + Math.max(0, distance);
         double cx = padX + face.dx * offset + 0.5;
         double cy = padY + face.dy * offset + 0.5;
         double cz = padZ + face.dz * offset + 0.5;

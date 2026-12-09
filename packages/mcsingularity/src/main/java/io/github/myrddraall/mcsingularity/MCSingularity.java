@@ -38,6 +38,7 @@ public final class MCSingularity {
         event.enqueueWork(() -> {
             var pad = ModRegistries.TELEPORTER_PAD.get();
             Upgrades.add(AEItems.SPEED_CARD, pad, 4, "group.mcsingularity.teleporter_pad");
+            Upgrades.add(AEItems.WIRELESS_BOOSTER, pad, 3, "group.mcsingularity.teleporter_pad");
             Upgrades.add(AEItems.ENERGY_CARD, pad, 4, "group.mcsingularity.teleporter_pad");
             Upgrades.add(AEItems.REDSTONE_CARD, pad, 1, "group.mcsingularity.teleporter_pad");
             Upgrades.add(AEItems.CAPACITY_CARD, pad, 3, "group.mcsingularity.teleporter_pad");

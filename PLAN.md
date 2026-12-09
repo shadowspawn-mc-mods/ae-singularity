@@ -50,6 +50,7 @@ Behaviour to keep:
   - Acceleration Cards (max 4) shorten cooldowns and raise the pad's scan and send costs (`speedCardCostIncrease`, 25% per card).
   - Energy Cards (max 4) cut everything the pad pays (`energyCardDiscount`, 15% per card).
   - On scan and send the changes add up: 4 Acceleration (+100%) and 2 Energy (-30%) cost 170%.
+  - Wireless Boosters (max 3) push the pad's area one block further from its face each.
   - A two-way swap where both scans find something: both pads pay scan, send and receive.
   - Both ends must be able to pay before anything moves; if not, only the scans are paid.
 - **Cooldowns.** Scan, send and spatial cooldowns; a cooldown only holds back the pad's own scans, receiving never has one. Acceleration Cards reduce them. Existing cooldowns rescale when the max changes.

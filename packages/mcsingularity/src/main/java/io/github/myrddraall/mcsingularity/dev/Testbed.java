@@ -157,6 +157,16 @@ public final class Testbed {
             var b = c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
             b.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(1), false);
         });
+        rig("boosted", 1, new String[] { "3 Wireless", "Boosters: area", "3 blocks up.", "Climb, step on" }, c -> {
+            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            a.getUpgrades().insertItem(0, AEItems.WIRELESS_BOOSTER.stack(3), false);
+            var level = c.level();
+            level.setBlock(c.padA().above(3), Blocks.GLASS.defaultBlockState(), 3);
+            for (int dy = 0; dy <= 3; dy++) {
+                level.setBlock(c.padA().north().above(dy), Blocks.SCAFFOLDING.defaultBlockState(), 3);
+            }
+            c.pad(c.padB(), null);
+        });
         rig("area_3x3", 1, new String[] { "3x3 area (4k)", "Both pads send", "a 3x3x3 area", "" }, c -> {
             c.pad(c.padA(), AEItems.CELL_COMPONENT_4K);
             c.pad(c.padB(), AEItems.CELL_COMPONENT_4K);

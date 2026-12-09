@@ -3,6 +3,7 @@ package io.github.myrddraall.mcsingularity.ae;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.upgrades.IUpgradeInventory;
 import appeng.api.upgrades.Upgrades;
+import appeng.core.definitions.AEItems;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.InternalInventoryHost;
 import appeng.util.inv.filter.IAEItemFilter;
@@ -85,7 +86,9 @@ public class PadUpgradeInventory extends AppEngInternalInventory implements IUpg
     private final class CardFilter implements IAEItemFilter {
         @Override
         public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
-            return Upgrades.isUpgradeCardItem(stack) && getMaxInstalled(stack.getItem()) > 0;
+            // Wireless Boosters are not AE2 upgrade cards, but the pad takes them like one.
+            return (Upgrades.isUpgradeCardItem(stack) || AEItems.WIRELESS_BOOSTER.is(stack))
+                    && getMaxInstalled(stack.getItem()) > 0;
         }
     }
 }

@@ -571,6 +571,24 @@ public final class TeleporterPadTests {
         helper.succeed();
     }
 
+    /** Up to 3 Wireless Boosters; each pushes the area one block further from the pad face. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void wirelessBoostersPushTheArea(GameTestHelper helper) {
+        buildNetwork(helper);
+        var a = placePad(helper, 2, 78L, AEItems.CELL_COMPONENT_1K);
+        var rest = a.getUpgrades().insertItem(0, AEItems.WIRELESS_BOOSTER.stack(4), false);
+        helper.assertTrue(rest.getCount() == 1 && a.getAreaDistance() == 3, "boosters " + a.getAreaDistance());
+        placePad(helper, 8, 78L, null);
+        helper.setBlock(new BlockPos(2, 4, 2), Blocks.GLASS); // the area is now 4 above the pad: y 5
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2)); // the old area: ignored
+        helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 5, 2));
+        helper.runAfterDelay(30, () -> {
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(8, 2, 2)); // lands in B's own area
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+            helper.succeed();
+        });
+    }
+
     /** One cell without Capacity Cards, one more per card; removing a card drops the cells that no longer fit. */
     @GameTest(template = EMPTY)
     public static void capacityCardsAddCells(GameTestHelper helper) {

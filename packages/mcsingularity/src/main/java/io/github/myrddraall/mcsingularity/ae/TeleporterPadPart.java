@@ -157,6 +157,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return getUpgrades().getInstalledUpgrades(AEItems.ENERGY_CARD);
     }
 
+    /** Blocks the area is pushed away from the pad face: one per Wireless Booster. */
+    public int getAreaDistance() {
+        return getUpgrades().getInstalledUpgrades(AEItems.WIRELESS_BOOSTER);
+    }
+
     public int getAccelerationCards() {
         return getUpgrades().getInstalledUpgrades(AEItems.SPEED_CARD);
     }
@@ -183,7 +188,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         if (pos == null || side == null) {
             return null;
         }
-        return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range);
+        return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
+                getAreaDistance());
     }
 
     /** Grid online, powered and has a channel. */
