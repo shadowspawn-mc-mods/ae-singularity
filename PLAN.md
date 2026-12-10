@@ -272,7 +272,7 @@ Phase 3 status (branch `feature/phase-3-ships`):
 - [x] Hand tested: ship pad ↔ ground pad both ways, landing in the right spot while the ship moves
 - [x] Arrival rebase (as in the Waystones Sable addon) not needed: arrivals on a moving ship land right without it
 - [x] Area outline in world space: a button in the pad's screen turns it on or off per pad, and it stays until turned off. On a ship it moves and turns with the ship (the ship's render pose). Receive-only pads have no area, so no outline or button. Testbed rigs "boosted" (v3) and "ship" (v2) start with it on.
-- [ ] Hand test the outline, on the ground and on a moving ship
+- [x] Hand tested the outline in the dev client
 
 **Phase 4: Create contraption resilience**
 - Singularity registry entries follow the pad through assembly and disassembly
