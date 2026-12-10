@@ -1,0 +1,97 @@
+{
+  "textures": {
+    "indicator": "ae2:part/monitor_sides_status_has_channel",
+    "glow": "mcsingularity:part/teleporter_pad_glow",
+    "lights": "mcsingularity:part/teleporter_pad_lights"
+  },
+  "elements": [
+    {
+      "from": [
+        5,
+        5,
+        3
+      ],
+      "to": [
+        11,
+        11,
+        4
+      ],
+      "faces": {
+        "east": {
+          "texture": "#indicator",
+          "tintindex": 1,
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15
+          }
+        },
+        "west": {
+          "texture": "#indicator",
+          "tintindex": 1,
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15
+          }
+        },
+        "up": {
+          "texture": "#indicator",
+          "tintindex": 1,
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15
+          }
+        },
+        "down": {
+          "texture": "#indicator",
+          "tintindex": 1,
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15
+          }
+        }
+      }
+    },
+    {
+      "from": [
+        4,
+        4,
+        0.98
+      ],
+      "to": [
+        12,
+        12,
+        0.98
+      ],
+      "faces": {
+        "north": {
+          "texture": "#glow",
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15
+          }
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        2,
+        -0.02
+      ],
+      "to": [
+        14,
+        14,
+        -0.02
+      ],
+      "faces": {
+        "north": {
+          "texture": "#lights",
+          "neoforge_data": {
+            "block_light": 15,
+            "sky_light": 15
+          }
+        }
+      }
+    }
+  ]
+}

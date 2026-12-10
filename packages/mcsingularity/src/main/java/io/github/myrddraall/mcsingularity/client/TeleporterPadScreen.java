@@ -16,6 +16,7 @@ import appeng.core.definitions.AEItems;
 import appeng.menu.interfaces.IProgressProvider;
 import appeng.util.Platform;
 import io.github.myrddraall.mcsingularity.ae.PadStats;
+import io.github.myrddraall.mcsingularity.ae.PadText;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
@@ -144,8 +145,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         activity("send_other", "send", menu.partnerSendActivity, partner);
         activity("receive_other", "receive", menu.partnerReceiveActivity, partner);
 
-        var status = Component.translatable("gui.mcsingularity.status." + lower(menu.status))
-                .withStyle(menu.status == PadStatus.LINKED ? ChatFormatting.DARK_GREEN : ChatFormatting.DARK_RED);
+        var status = PadText.statusLabel(menu.status);
         setTextContent("link_status", status);
         var id = menu.frequency == 0 ? Component.translatable("gui.mcsingularity.tt.cell.0")
                 : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
@@ -197,39 +197,13 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     }
 
     private static Component modeText(PadMode mode, int range) {
-        if (mode == null) {
-            return Component.empty();
-        }
-        return Component.translatable("gui.mcsingularity.mode." + lower(mode), range, range, range);
+        return PadText.modeText(mode, range);
     }
 
     // Tooltips always have the same lines, so they do not jump about as values change.
 
-    /** What the status means, exactly: one line, or one per interference cause. */
     private static List<Component> statusText(PadStatus status, int detail) {
-        return switch (status) {
-            case INTERFERENCE -> {
-                var lines = new ArrayList<Component>();
-                if ((detail & PadStatus.INTERFERE_OVERLAP) != 0) {
-                    lines.add(line("status.interference.overlap"));
-                }
-                if ((detail & PadStatus.INTERFERE_SELF_IN_PARTNER_AREA) != 0) {
-                    lines.add(line("status.interference.self_in_partner_area"));
-                }
-                if ((detail & PadStatus.INTERFERE_PARTNER_IN_SELF_AREA) != 0) {
-                    lines.add(line("status.interference.partner_in_self_area"));
-                }
-                yield lines;
-            }
-            case ERROR_FULL -> List.of(line("status.error_full", detail));
-            case PARTNER_OFFLINE -> {
-                var values = PadStatus.values();
-                var why = detail >= 0 && detail < values.length ? values[detail] : PadStatus.OFFLINE;
-                yield List.of(line("status.partner_offline",
-                        Component.translatable("gui.mcsingularity.status." + lower(why))));
-            }
-            default -> List.of(line("status." + lower(status)));
-        };
+        return PadText.statusLines(status, detail);
     }
 
     private static Component line(String key, Object... args) {
@@ -387,12 +361,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
 
     /** "Overworld", "Nether", "End", or the dimension's id. */
     private static String dimensionName(String id) {
-        return switch (id) {
-            case "minecraft:overworld" -> "Overworld";
-            case "minecraft:the_nether" -> "Nether";
-            case "minecraft:the_end" -> "End";
-            default -> id;
-        };
+        return PadText.dimensionName(id);
     }
 
     /** "1 block" / "3 blocks". */

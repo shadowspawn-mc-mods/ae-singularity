@@ -22,7 +22,7 @@ import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.parts.IPartCollisionHelper;
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
-import appeng.core.AppEng;
+import io.github.myrddraall.mcsingularity.MCSingularity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.items.parts.PartModels;
@@ -67,8 +67,15 @@ import net.minecraft.world.phys.Vec3;
  */
 public class TeleporterPadPart extends UpgradeablePart implements IGridTickable, InternalInventoryHost {
 
+    private static final ResourceLocation MODEL_BASE = MCSingularity.id("part/teleporter_pad_base");
     @PartModels
-    public static final IPartModel MODEL = new PartModel(AppEng.makeId("part/energy_acceptor"));
+    public static final IPartModel MODELS_OFF = new PartModel(MODEL_BASE,
+            MCSingularity.id("part/teleporter_pad_off"));
+    @PartModels
+    public static final IPartModel MODELS_ON = new PartModel(MODEL_BASE, MCSingularity.id("part/teleporter_pad_on"));
+    @PartModels
+    public static final IPartModel MODELS_LINKED = new PartModel(MODEL_BASE,
+            MCSingularity.id("part/teleporter_pad_linked"));
 
     private final AppEngInternalInventory singularityInv = new AppEngInternalInventory(this, 1, 1,
             new SingularityFilter());
@@ -95,6 +102,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     /** Client only: the outline to draw, or null. */
     @Nullable
     private Box clientOutline;
+    /** Client only: whether the pad shows its "linked" lights. */
+    private boolean clientLinked;
 
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
@@ -421,7 +430,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     public void setStatus(PadStatus status, int detail) {
+        boolean relight = (status == PadStatus.LINKED) != (this.status == PadStatus.LINKED);
         this.status = status;
+        if (relight && !isClientSide() && getHost() != null) {
+            getHost().markForUpdate(); // the "linked" lights
+        }
         this.statusDetail = detail;
         if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE && status != PadStatus.INTERFERENCE) {
             partner = null;
@@ -845,6 +858,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.writeBoolean(outlineShown());
         data.writeVarInt(getRange());
         data.writeVarInt(getAreaDistance());
+        data.writeBoolean(status == PadStatus.LINKED);
     }
 
     @Override
@@ -853,6 +867,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         boolean show = data.readBoolean();
         int range = data.readVarInt();
         int distance = data.readVarInt();
+        boolean linked = data.readBoolean();
+        changed |= linked != clientLinked;
+        clientLinked = linked;
         var pos = getPos();
         var side = getSide();
         clientOutline = show && pos != null && side != null
@@ -973,13 +990,16 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     @Override
     public IPartModel getStaticModels() {
-        return MODEL;
+        if (clientLinked && isPowered()) {
+            return MODELS_LINKED;
+        }
+        return isPowered() ? MODELS_ON : MODELS_OFF;
     }
 
     @Override
     public void getBoxes(IPartCollisionHelper bch) {
-        bch.addBox(2, 2, 14, 14, 14, 16);
-        bch.addBox(4, 4, 12, 12, 12, 14);
+        bch.addBox(2, 2, 13, 14, 14, 16); // plate and ring
+        bch.addBox(5, 5, 12, 11, 11, 13); // neck with the status lights
     }
 
     @Override
