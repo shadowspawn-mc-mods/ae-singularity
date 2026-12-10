@@ -975,8 +975,13 @@ public final class Testbed {
      * contraptions, carts, armor stands and items left in it.
      */
     private static void clearRegion(ServerLevel level, BlockPos from, BlockPos to) {
+        clearRegion(level, from, to, 8);
+    }
+
+    /** Clears blocks and rig entities in a region, and ships within {@code shipMargin} blocks of it. */
+    private static void clearRegion(ServerLevel level, BlockPos from, BlockPos to, int shipMargin) {
         var region = AABB.encapsulatingFullBlocks(from.below(), to);
-        removeShips(level, region.inflate(8));
+        removeShips(level, region.inflate(shipMargin));
         for (var e : level.getEntities((Entity) null, region, e -> e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
                 || e instanceof AbstractMinecart || e instanceof ArmorStand || e instanceof ItemEntity
                 || e.getType().toString().contains("super_glue"))) {
@@ -1370,8 +1375,9 @@ public final class Testbed {
         var northTo = new BlockPos(ORIGIN_X + 44, y + 14, z - 3);
         var chunks = forceLoad(level, northFrom.offset(-16, 0, -8), to.offset(8, 0, 8));
         new RigRun("cleanup").waitTicks(60).act("clear the old moving rigs", () -> {
-            clearRegion(level, from, to);
-            clearRegion(level, northFrom, northTo);
+            // No ship margin: swivel_ship's platform turns just north of here.
+            clearRegion(level, from, to, 0);
+            clearRegion(level, northFrom, northTo, 0);
             chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
             data.tag.putBoolean("@movingCleared", true);
             data.setDirty();
