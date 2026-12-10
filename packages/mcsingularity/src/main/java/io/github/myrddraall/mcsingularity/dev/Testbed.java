@@ -506,7 +506,8 @@ public final class Testbed {
     /**
      * Removes every Sable ship (sub-level) whose bounds meet {@code area}, as {@code /sable sub_level remove} does, so a
      * rebuilt rig does not overlap the ship assembled from its last build. Sable is only on the runtime classpath, so
-     * this goes through reflection; without it there is nothing to remove.
+     * this goes through reflection; without it there is nothing to remove. Only loaded ships are found: when the
+     * server starts, the rig's chunks (and the ships in them) are not loaded yet, so rebuild it from nearby.
      */
     private static void removeShips(ServerLevel level, AABB area) {
         try {
@@ -521,9 +522,18 @@ public final class Testbed {
             var bounds = subLevelType.getMethod("boundingBox");
             var remove = containerType.getMethod("removeSubLevel", subLevelType, reasonType);
             var box = new BoundingBox3d(area);
-            for (var ship : List.copyOf((List<?>) containerType.getMethod("getAllSubLevels").invoke(container))) {
+            var ships = List.copyOf((List<?>) containerType.getMethod("getAllSubLevels").invoke(container));
+            int count = 0;
+            for (var ship : ships) {
                 if (((BoundingBox3dc) bounds.invoke(ship)).intersects(box)) {
                     remove.invoke(container, ship, removed);
+                    count++;
+                }
+            }
+            MCSingularity.LOGGER.info("Testbed: removed {} of {} loaded ship(s) in {}", count, ships.size(), area);
+            for (var player : level.players()) {
+                if (count > 0 && area.inflate(64).contains(player.position())) {
+                    player.sendSystemMessage(Component.literal("Testbed: removed " + count + " old ship(s)"));
                 }
             }
         } catch (ClassNotFoundException e) {
