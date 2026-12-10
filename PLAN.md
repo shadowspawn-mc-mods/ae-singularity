@@ -307,8 +307,8 @@ Status:
 - [x] Testbed rig "spatial": two 3×3×3 pads with creative cells; pad A swaps on its button. v2: a loose pad in cube A rides along.
 - [x] Status labels are one or two short words; the status tooltip says exactly what is wrong, never "this or that": offline splits into "No power", "No channel" and "Booting"; a partner elsewhere is "Off network", "Unloaded" or "Partner off" (with its reason); "Blocked" lists each cause that applies (the areas overlap, this pad is in the partner's area, the partner is in this pad's area); "Too many" says how many pads hold the pair.
 - [x] Testbed rig "spatial_overlap": two 3×3×3 pads 2 blocks apart; their cubes share a glass column, so both show "Blocked".
-- [x] Testbed rig "swivel_ship" (needs `-PwithShips`): a glued platform with pad B on a Simulated swivel bearing lying on its side, so the ship tilts. A creative motor at 2 RPM drives it through a clutch (go/stop lever) and a gearshift (reverse lever); the first turn assembles the ship, and stopping holds its angle. Pad A on the lane swaps 3×3×3 cubes with it on its button.
-- [ ] Hand test: the spatial rig, and a 3×3×3 swap between the ground and a turned ship (the swivel ship rig) (blocks, a chest with items, a player)
+- [x] Testbed rig "swivel_ship" (needs `-PwithShips`): a glued platform with pad B on a Simulated swivel bearing lying on its side, so the ship tilts. A creative motor at 2 RPM drives it through a clutch (go/stop lever) and a gearshift (reverse lever); the first turn assembles the ship, and stopping holds its angle. Pad A on the lane swaps 3×3×3 cubes with it on its button. v2: the blocks in pad B's cube rest on the deck, so the glue joins them to the ship.
+- [x] Hand test: the spatial rig, and a 3×3×3 swap between the ground and a turned ship (the swivel ship rig) (blocks, a chest with items, a player)
 
 **Phase 6: Polish**
 - Recipes, models and textures, datagen, Jade tooltip, JEI info, Ponder (if Create is present)

@@ -361,7 +361,7 @@ public final class Testbed {
         // so the ship tilts. Pad A on the lane swaps 3x3x3 cubes with it on its button. The drive is east of the lane:
         // a creative motor at 2 RPM, a clutch (lever on: stopped) and a gearshift (lever: reverse), up a shaft to the
         // bearing's cog. The first turn assembles the ship; stopping holds its angle (the bearing locks unpowered).
-        rig("swivel_ship", 1, new String[] { "Swivel ship:", "east levers turn", "it (low: go/stop", "high: reverse)" }, "simulated", c -> {
+        rig("swivel_ship", 2, new String[] { "Swivel ship:", "east levers turn", "it (low: go/stop", "high: reverse)" }, "simulated", c -> {
             var level = c.level();
             // Lane: pad A swaps on its button, a bridge ring links the lane's grid to the ship's.
             var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
@@ -413,9 +413,12 @@ public final class Testbed {
             b.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
             redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
             b.toggleShowArea();
+            // Pad B's cube: hay and glass on the cable row, so glue joins them to the ship (glue only joins
+            // blocks that touch another glued block; a floating one stays behind).
             var cubeB = padB.above();
-            level.setBlock(cubeB.west().south(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
-            level.setBlock(cubeB.east().north().above(), Blocks.GLASS.defaultBlockState(), 3);
+            level.setBlock(cubeB.west(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(cubeB.east(), Blocks.GLASS.defaultBlockState(), 3);
+            level.setBlock(cubeB.east().above(), Blocks.GLASS.defaultBlockState(), 3);
             glue(level, axis.offset(-3, 0, -1), axis.offset(3, 4, 2));
 
             // Bearing on its side (axis north-south), its cog turned by the cogwheel east of it.
