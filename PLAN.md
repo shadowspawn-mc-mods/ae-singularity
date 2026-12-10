@@ -380,10 +380,17 @@ A pad on an Aeronautics ship reaches outside the ship, and a world pad reaches i
 Phase 7 status (branch `feature/phase-7-reach`):
 - [x] `ShipReach` (cells across grids) and `SpatialSwap` taking each block once
 - [x] GameTest: a cube whose cells all land on one block takes it once (47 GameTests)
-- [x] Rig runner (`RigRun`), run command and `-PtestbedRun`
-- [x] Testbed rig "reach" (needs `-PwithShips`), driven by Create Sequenced Gearshifts: crane X (pad under its boom tip) swings 180° and takes a pile off a platform (blocks, a chest with items, loose items); pad W over crane Y's tip takes Y's cargo off the ship; Y swings under X and X takes Y's cargo (ship to ship). Its script passes.
+- [x] Rig runner (`RigRun`): scripts of waits, actions and checks, played side by side.
 - [x] Create contraptions: anchored ones (piston, bearing, gantry, train) never teleport (Create tags them `c:teleporting_not_supported`); people on them do. A minecart contraption rides its cart, so it goes with it and still works on arrival. A spatial swap leaves the controller of an assembled contraption (piston, bearing, pulley) where it is: moving it away made the contraption delete itself with all its blocks.
-- [x] Testbed rig "contraptions" (needs Create): a turning bearing in a spatial cube stays with its arm while the rest swaps; an entity pad leaves a bearing arm sweeping through its area alone and sends an armor stand; a minecart contraption (a chest mounted by a cart assembler) is sent to another pad, whose cart assembler puts the chest back down with its items. Its script passes.
+- [x] Moving testbed rigs, one case each. Each has a Loop lever (plays its cycle over and over; each cycle undoes the last, so it can run forever) and a Reset button (rebuilds it, ships included) by its signs; a second sign says what should happen. `/mcsdev testbed run <rig>` (or `-PtestbedRun=<rig>`) rebuilds it and plays one cycle with every check in chat. Rigs can take several lane slots. Cranes are Aeronautics booms on swivel bearings, turned by Create Sequenced Gearshifts.
+  - `crane_pile`: a crane's pad (under its boom tip, facing down) swaps a pile on a stand (blocks, a chest, items) with lane pad A's cube.
+  - `ship_pass`: a world pad over a boom's tip swaps the block on it with lane pad B's each time the boom comes round.
+  - `ship_to_ship`: a low boom swings under a high one, whose pad swaps its cargo with lane pad A's cube.
+  - `ship_grab`: a crane with both pads on its own ship takes the pile off a stand into its hold and carries it home.
+  - `bearing_swap`: spatial pads swap while a turning bearing in the cube stays with its arm.
+  - `arm_field`: an armor stand goes between entity pads while a bearing arm turning through the area stays.
+  - `minecart`: a chest rides a minecart contraption between two pads; cart assemblers mount it and put it down.
+  - All seven pass their scripted cycle.
 - [ ] Hand tested in the dev client
 
 ## Decisions

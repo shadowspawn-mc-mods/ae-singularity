@@ -1,6 +1,5 @@
 package io.github.myrddraall.mcsingularity.dev;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -14,10 +13,10 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
- * A scripted run of a dev rig: a fixed list of steps (wait, act, wait until, check) played one per server tick, so a
- * moving rig does the same thing every time. Each check is reported as PASS or FAIL in chat and in the log
- * ({@code Testbed run <rig>: ...}), then a summary. A wait that times out fails and ends the run. Runs queue: one at a
- * time.
+ * A script for a dev rig: a fixed list of steps (wait, act, wait until, check) played over server ticks, so a moving
+ * rig does the same thing every time. Runs play side by side (each rig has its own space). Checks are logged
+ * ({@code Testbed run <rig>: ...}); failures, and with {@link #loud()} every check and the summary, also go to chat. A
+ * wait that times out fails and ends the run.
  */
 public final class RigRun {
     private enum Kind { WAIT, ACT, AWAIT, CHECK }
@@ -25,7 +24,7 @@ public final class RigRun {
     private record Step(Kind kind, String label, int ticks, Runnable act, BooleanSupplier test, Supplier<String> detail) {
     }
 
-    private static final ArrayDeque<RigRun> QUEUE = new ArrayDeque<>();
+    private static final List<RigRun> ACTIVE = new ArrayList<>();
     private static boolean registered;
 
     private final String rig;
@@ -34,10 +33,18 @@ public final class RigRun {
     private int waited;
     private int passed;
     private int failed;
+    private boolean loud;
+    private boolean done;
     private Runnable cleanup;
 
     public RigRun(String rig) {
         this.rig = rig;
+    }
+
+    /** Reports every check and the summary in chat, not only failures. */
+    public RigRun loud() {
+        loud = true;
+        return this;
     }
 
     /** Waits a number of ticks. */
@@ -63,7 +70,7 @@ public final class RigRun {
         return this;
     }
 
-    /** Runs when the run ends, passed or not (to release force-loaded chunks). */
+    /** Runs when the run ends, passed, failed or cancelled. */
     public RigRun onEnd(Runnable cleanup) {
         this.cleanup = cleanup;
         return this;
@@ -79,25 +86,51 @@ public final class RigRun {
         return check(label, test, () -> "");
     }
 
-    /** Queues this run; it starts once the runs before it end. */
-    public void start(MinecraftServer server) {
+    public boolean isDone() {
+        return done;
+    }
+
+    public int failures() {
+        return failed;
+    }
+
+    /** Starts this run on the next server tick. */
+    public RigRun start(MinecraftServer server) {
         if (!registered) {
             registered = true;
             NeoForge.EVENT_BUS.addListener(RigRun::onTick);
         }
-        QUEUE.add(this);
-        say(server, ChatFormatting.AQUA, "start (" + steps.size() + " steps)");
+        ACTIVE.add(this);
+        if (loud) {
+            say(server, ChatFormatting.AQUA, "start");
+        } else {
+            log("start");
+        }
+        return this;
+    }
+
+    /** Stops this run where it is (a rig reset). */
+    public void cancel() {
+        if (!done) {
+            finish();
+            log("cancelled");
+        }
+        ACTIVE.remove(this);
     }
 
     private static void onTick(ServerTickEvent.Post event) {
-        var run = QUEUE.peek();
-        if (run != null && run.tick(event.getServer())) {
-            QUEUE.poll();
+        for (var run : List.copyOf(ACTIVE)) {
+            if (run.tick(event.getServer())) {
+                ACTIVE.remove(run);
+            }
         }
     }
 
     /** Plays steps until one has to wait for a later tick. Returns true when the run has ended. */
     private boolean tick(MinecraftServer server) {
+        if (done) {
+            return true;
+        }
         while (index < steps.size()) {
             var step = steps.get(index);
             try {
@@ -127,7 +160,11 @@ public final class RigRun {
                     case CHECK -> {
                         if (step.test().getAsBoolean()) {
                             passed++;
-                            say(server, ChatFormatting.GREEN, "PASS " + step.label());
+                            if (loud) {
+                                say(server, ChatFormatting.GREEN, "PASS " + step.label());
+                            } else {
+                                log("PASS " + step.label());
+                            }
                         } else {
                             failed++;
                             var detail = step.detail().get();
@@ -148,12 +185,21 @@ public final class RigRun {
     }
 
     private boolean end(MinecraftServer server) {
+        finish();
+        var summary = "done: " + passed + " passed, " + failed + " failed";
+        if (loud) {
+            say(server, failed == 0 ? ChatFormatting.GREEN : ChatFormatting.RED, summary);
+        } else {
+            log(summary);
+        }
+        return true;
+    }
+
+    private void finish() {
+        done = true;
         if (cleanup != null) {
             cleanup.run();
         }
-        say(server, failed == 0 ? ChatFormatting.GREEN : ChatFormatting.RED,
-                "done: " + passed + " passed, " + failed + " failed");
-        return true;
     }
 
     private void log(String text) {
