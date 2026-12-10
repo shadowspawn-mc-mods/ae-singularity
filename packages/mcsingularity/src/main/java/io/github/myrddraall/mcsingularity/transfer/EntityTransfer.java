@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Set;
 
 import io.github.myrddraall.mcsingularity.core.Box;
+import io.github.myrddraall.mcsingularity.core.PadSpace;
 import io.github.myrddraall.mcsingularity.core.TransferMath;
 import io.github.myrddraall.mcsingularity.core.Vec3d;
 import net.minecraft.server.level.ServerLevel;
@@ -22,21 +23,30 @@ public final class EntityTransfer {
     private EntityTransfer() {}
 
     /**
-     * Root entities (not passengers, not teleport-sick) touching {@code area}: any part of their
-     * hitbox counts, so someone pressing a plate on the pad is found though they are not yet centred.
+     * Root entities (not passengers, not teleport-sick) touching {@code area}, an area in the pad's
+     * grid {@code space}: any part of their hitbox counts, so someone pressing a plate on the pad is
+     * found though they are not yet centred. Entities are always in world coordinates (Sable keeps
+     * them out of ship plots), so each one's position is converted into the pad's grid to test it.
      */
-    public static List<Entity> scan(ServerLevel level, Box area) {
+    public static List<Entity> scan(ServerLevel level, Box area, PadSpace space) {
         if (level == null || area == null) {
             return List.of();
         }
-        var aabb = new AABB(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ());
+        var w = space.worldBounds(area);
+        var aabb = new AABB(w.minX(), w.minY(), w.minZ(), w.maxX(), w.maxY(), w.maxZ());
         return level.getEntities((Entity) null, aabb, e -> e.isAlive()
+                && space.touches(area, centre(e), e.getBbWidth(), e.getBbHeight())
                 && !e.isSpectator()
                 && !e.isPassenger()
                 && !e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
                 && !TeleportSickness.isTeleportBlocked(e)
                 // A vehicle carrying an immune rider stays put, or the rider would teleport too.
                 && !hasImmuneRider(e));
+    }
+
+    private static Vec3d centre(Entity e) {
+        var c = e.getBoundingBox().getCenter();
+        return new Vec3d(c.x, c.y, c.z);
     }
 
     private static boolean hasImmuneRider(Entity vehicle) {
@@ -50,10 +60,13 @@ public final class EntityTransfer {
 
     /**
      * Moves each root entity (and its riders) from {@code src} to the matching spot in {@code dst}.
+     * Each box is in its own pad's grid: the spot is found there, then converted to world
+     * coordinates for the move. Facing is never changed.
      * Returns the entities that arrived, riders included. Across dimensions these are new entity
      * objects (vanilla recreates non-players), so act on the result, not the input.
      */
-    public static List<Entity> move(List<Entity> entities, Box src, ServerLevel dstLevel, Box dst) {
+    public static List<Entity> move(List<Entity> entities, Box src, PadSpace srcSpace, ServerLevel dstLevel,
+            Box dst, PadSpace dstSpace) {
         var arrived = new ArrayList<Entity>();
         if (entities == null || src == null || dstLevel == null || dst == null) {
             return arrived;
@@ -63,8 +76,8 @@ public final class EntityTransfer {
                 continue;
             }
             // An entity only partly over the source lands on the edge of the destination, not past it.
-            var from = src.clamp(new Vec3d(e.getX(), e.getY(), e.getZ()));
-            var to = TransferMath.map(from, src, dst);
+            var from = src.clamp(srcSpace.toLocal(new Vec3d(e.getX(), e.getY(), e.getZ())));
+            var to = dstSpace.toWorld(TransferMath.map(from, src, dst));
             Entity root;
             if (e.level() == dstLevel) {
                 e.teleportTo(dstLevel, to.x(), to.y(), to.z(), Set.of(), e.getYRot(), e.getXRot());

@@ -1,5 +1,8 @@
 package io.github.myrddraall.mcsingularity.ae;
 
+import io.github.myrddraall.mcsingularity.core.Vec3d;
+import io.github.myrddraall.mcsingularity.core.PadSpace;
+import dev.ryanhcode.sable.companion.SableCompanion;
 import java.util.List;
 import java.util.Optional;
 
@@ -180,7 +183,38 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return be != null && be.getLevel() instanceof ServerLevel level ? level : null;
     }
 
-    /** The pad's area of effect, in its own block grid (the world grid for now); null if not placed. */
+    /**
+     * The pad's block grid: the world's, or a Sable ship's when the pad is on one (through Sable
+     * Companion, which answers "not on a ship" when Sable is absent). Asked fresh each time, never
+     * cached: ships move.
+     */
+    public PadSpace getSpace() {
+        var level = getServerLevel();
+        var pos = getPos();
+        if (level == null || pos == null) {
+            return PadSpace.WORLD;
+        }
+        var ship = SableCompanion.INSTANCE.getContaining(level, pos);
+        if (ship == null) {
+            return PadSpace.WORLD;
+        }
+        var pose = ship.logicalPose();
+        return new PadSpace() {
+            @Override
+            public Vec3d toWorld(Vec3d local) {
+                var w = pose.transformPosition(new Vec3(local.x(), local.y(), local.z()));
+                return new Vec3d(w.x, w.y, w.z);
+            }
+
+            @Override
+            public Vec3d toLocal(Vec3d world) {
+                var l = pose.transformPositionInverse(new Vec3(world.x(), world.y(), world.z()));
+                return new Vec3d(l.x, l.y, l.z);
+            }
+        };
+    }
+
+    /** The pad's area of effect, in its own block grid (see {@link #getSpace()}); null if not placed. */
     @Nullable
     public Box getArea(int range) {
         var pos = getPos();

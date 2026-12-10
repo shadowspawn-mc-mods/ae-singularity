@@ -155,7 +155,8 @@ public final class PadGridService implements IGridServiceProvider {
             return; // no energy for a scan: wait until there is
         }
         from.pay(scan);
-        var found = EntityTransfer.scan(from.getServerLevel(), src);
+        var fromSpace = from.getSpace();
+        var found = EntityTransfer.scan(from.getServerLevel(), src, fromSpace);
         long[] cost = LinkRules.transferCosts(costs(), side(from), true, side(to), false);
         if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
             from.consumePulse(false);
@@ -164,7 +165,7 @@ public final class PadGridService implements IGridServiceProvider {
         }
         from.consumePulse(true);
         to.consumeReceivePulse();
-        var arrived = EntityTransfer.move(found, src, to.getServerLevel(), dst);
+        var arrived = EntityTransfer.move(found, src, fromSpace, to.getServerLevel(), dst, to.getSpace());
         TeleportSickness.apply(arrived);
         log("send", from, to, arrived);
         from.pay(cost[0]);
@@ -190,8 +191,10 @@ public final class PadGridService implements IGridServiceProvider {
         }
         a.pay(scanCost(a));
         b.pay(scanCost(b));
-        var foundA = EntityTransfer.scan(a.getServerLevel(), srcA);
-        var foundB = EntityTransfer.scan(b.getServerLevel(), srcB);
+        var spaceA = a.getSpace();
+        var spaceB = b.getSpace();
+        var foundA = EntityTransfer.scan(a.getServerLevel(), srcA, spaceA);
+        var foundB = EntityTransfer.scan(b.getServerLevel(), srcB, spaceB);
         boolean aSends = !foundA.isEmpty();
         boolean bSends = !foundB.isEmpty();
         long[] cost = LinkRules.transferCosts(costs(), side(a), aSends, side(b), bSends);
@@ -213,8 +216,8 @@ public final class PadGridService implements IGridServiceProvider {
             a.consumeReceivePulse();
         }
         // Both scans ran first, so A's arrivals at B are not sent straight back.
-        var arrivedB = EntityTransfer.move(foundA, srcA, b.getServerLevel(), dstB);
-        var arrivedA = EntityTransfer.move(foundB, srcB, a.getServerLevel(), dstA);
+        var arrivedB = EntityTransfer.move(foundA, srcA, spaceA, b.getServerLevel(), dstB, spaceB);
+        var arrivedA = EntityTransfer.move(foundB, srcB, spaceB, a.getServerLevel(), dstA, spaceA);
         TeleportSickness.apply(arrivedB);
         TeleportSickness.apply(arrivedA);
         log("swap", a, b, arrivedB);
