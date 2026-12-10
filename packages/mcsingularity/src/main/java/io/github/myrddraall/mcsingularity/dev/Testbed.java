@@ -309,8 +309,8 @@ public final class Testbed {
             level.setBlock(lift.below().east(2), create("creative_motor", "facing", "west"), 3);
             level.setBlock(lift.east(), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), 3);
         });
-        // Spatial: both pads swap 3x3x3 cubes. Pad A swaps on its button; pad B never starts one.
-        rig("spatial", 1, new String[] { "Spatial 3x3x3:", "press button to", "swap the cubes", "above the pads" }, c -> {
+        // Spatial: both pads swap 3x3x3 cubes. Pad A swaps on its button; pad B never starts one. v2: a loose pad.
+        rig("spatial", 2, new String[] { "Spatial 3x3x3:", "press button to", "swap the cubes", "above the pads" }, c -> {
             var level = c.level();
             var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
             var b = c.pad(c.padB(), AEItems.SPATIAL_16_CELL_COMPONENT);
@@ -329,6 +329,8 @@ public final class Testbed {
             }
             level.setBlock(cubeA.east().south(), Blocks.GLASS.defaultBlockState(), 3);
             level.setBlock(cubeA.east().north(), Blocks.OAK_FENCE.defaultBlockState(), 3);
+            // A loose pad (not the pair) rides along with cube A.
+            PartHelper.setPart(level, cubeA.east(), Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
             var cubeB = c.padB().above();
             level.setBlock(cubeB.east().south(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
             level.setBlock(cubeB.west().north(), Blocks.HAY_BLOCK.defaultBlockState(), 3);

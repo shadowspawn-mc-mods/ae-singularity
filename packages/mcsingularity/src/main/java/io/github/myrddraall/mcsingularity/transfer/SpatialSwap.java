@@ -6,13 +6,10 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 import appeng.api.ids.AETags;
-import appeng.api.parts.IPartHost;
 import io.github.myrddraall.mcsingularity.MCSingularity;
-import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -107,7 +104,8 @@ public final class SpatialSwap {
     }
 
     /**
-     * Not in AE2's spatial blacklist or our own tag, breakable (no bedrock), and not holding a teleporter pad.
+     * Not in AE2's spatial blacklist or our own tag, and breakable (no bedrock). Other teleporter pads move with their
+     * blocks; the two doing the swap are never in the areas ({@code PadGridService} refuses that as interference).
      */
     public static boolean movable(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
@@ -116,13 +114,6 @@ public final class SpatialSwap {
         }
         if (state.is(AETags.SPATIAL_BLACKLIST) || state.is(IMMOVABLE) || state.getDestroySpeed(level, pos) < 0) {
             return false;
-        }
-        if (level.getBlockEntity(pos) instanceof IPartHost host) {
-            for (var side : Direction.values()) {
-                if (host.getPart(side) instanceof TeleporterPadPart) {
-                    return false;
-                }
-            }
         }
         return true;
     }

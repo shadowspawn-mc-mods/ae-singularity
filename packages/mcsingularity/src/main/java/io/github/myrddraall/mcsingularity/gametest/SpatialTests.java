@@ -1,6 +1,7 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
 import appeng.api.ids.AEComponents;
+import appeng.api.parts.IPartHost;
 import appeng.api.parts.PartHelper;
 import appeng.api.util.AEColor;
 import appeng.core.definitions.AEBlocks;
@@ -9,6 +10,7 @@ import appeng.core.definitions.AEParts;
 import appeng.core.definitions.ItemDefinition;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
+import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -131,6 +133,50 @@ public final class SpatialTests {
                 .thenSucceed();
     }
 
+    /** A pad that is not one of the swapping pair moves with its block, singularity and all; nothing drops. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void otherPadsMoveWithTheArea(GameTestHelper helper) {
+        network(helper);
+        loosePad(helper, ABOVE_A, 1007L);
+        pad(helper, 2, 1006L, AEItems.SPATIAL_2_CELL_COMPONENT);
+        pad(helper, 8, 1006L, AEItems.SPATIAL_2_CELL_COMPONENT);
+
+        helper.succeedWhen(() -> {
+            helper.assertTrue(padAt(helper, ABOVE_A) == null, "a pad is still at A");
+            var moved = padAt(helper, ABOVE_B);
+            helper.assertTrue(moved != null && moved.getFrequency() == 1007L, "no pad with its singularity at B");
+            helper.assertItemEntityNotPresent(AEItems.QUANTUM_ENTANGLED_SINGULARITY.asItem());
+            helper.assertItemEntityNotPresent(ModRegistries.TELEPORTER_PAD.get());
+        });
+    }
+
+    /** Pad B sits in pad A's area: the swap is refused as interference and nothing moves. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void partnerInTheAreaInterferes(GameTestHelper helper) {
+        network(helper);
+        // A cable column from the main line up to pad B at (3,3,2), inside A's 3x3x3 cube (x 1..3, y 2..4).
+        var level = helper.getLevel();
+        PartHelper.setPart(level, helper.absolutePos(new BlockPos(3, 2, 2)), null, null,
+                AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+        PartHelper.setPart(level, helper.absolutePos(new BlockPos(3, 3, 2)), null, null,
+                AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+        var b = PartHelper.setPart(level, helper.absolutePos(new BlockPos(3, 3, 2)), Direction.EAST, null,
+                ModRegistries.TELEPORTER_PAD.get());
+        fill(b, 1008L, AEItems.SPATIAL_16_CELL_COMPONENT);
+        helper.setBlock(new BlockPos(1, 2, 1), Blocks.GLASS);
+        var a = pad(helper, 2, 1008L, AEItems.SPATIAL_16_CELL_COMPONENT);
+
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.INTERFERENCE
+                        && b.getStatus() == PadStatus.INTERFERENCE, "statuses " + a.getStatus() + ", " + b.getStatus()))
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    helper.assertBlockPresent(Blocks.GLASS, new BlockPos(1, 2, 1));
+                    helper.assertTrue(padAt(helper, new BlockPos(3, 3, 2), Direction.EAST) == b, "pad B moved");
+                })
+                .thenSucceed();
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
 
     private static void network(GameTestHelper helper) {
@@ -141,17 +187,44 @@ public final class SpatialTests {
         }
     }
 
+    /** A pad on its own cable bus at {@code pos}, facing up, holding a singularity but on no network. */
+    private static TeleporterPadPart loosePad(GameTestHelper helper, BlockPos pos, long freq) {
+        var pad = PartHelper.setPart(helper.getLevel(), helper.absolutePos(pos), Direction.UP, null,
+                ModRegistries.TELEPORTER_PAD.get());
+        if (pad == null) {
+            throw new IllegalStateException("could not place pad at " + pos);
+        }
+        var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
+        singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
+        pad.getSingularityInventory().insertItem(0, singularity, false);
+        return pad;
+    }
+
+    private static TeleporterPadPart padAt(GameTestHelper helper, BlockPos pos) {
+        return padAt(helper, pos, Direction.UP);
+    }
+
+    private static TeleporterPadPart padAt(GameTestHelper helper, BlockPos pos, Direction side) {
+        return helper.getLevel().getBlockEntity(helper.absolutePos(pos)) instanceof IPartHost host
+                && host.getPart(side) instanceof TeleporterPadPart pad ? pad : null;
+    }
+
     private static TeleporterPadPart pad(GameTestHelper helper, int x, long freq, ItemDefinition<?> component) {
         var pad = PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, 2)), Direction.UP,
                 null, ModRegistries.TELEPORTER_PAD.get());
+        fill(pad, freq, component);
+        return pad;
+    }
+
+    /** Gives a pad its singularity, mode component and a creative energy cell. */
+    private static void fill(TeleporterPadPart pad, long freq, ItemDefinition<?> component) {
         if (pad == null) {
-            throw new IllegalStateException("could not place pad at x=" + x);
+            throw new IllegalStateException("could not place pad");
         }
         var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
         singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
         pad.getSingularityInventory().insertItem(0, singularity, false);
         pad.getModeInventory().insertItem(0, component.stack(), false);
         pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
-        return pad;
     }
 }

@@ -300,10 +300,11 @@ Status:
 Status:
 - [x] Trigger: spatial pads use the same send and receive modes as entity pads. A pad that is ready to send (cooldown over, send mode met) starts the swap if its partner can receive. Without a Redstone Card ("always") the areas swap back and forth every cooldown.
 - [x] `SpatialSwap`: captures both cubes, removes block entities before their blocks (nothing drops), places every block without neighbour updates, loads the saved data into the new block entities, then fits shapes and updates neighbours once everything is in place. Entities move last, through the entity transfer. Each cube is in its own pad's grid, so ships work the same way; nothing is rotated.
-- [x] Never moved: AE2's spatial blacklist, `mcsingularity:spatial_immovable` (new, empty), unbreakable blocks (bedrock), and blocks holding a teleporter pad. A skipped position keeps both sides as they are. Overlapping areas in one level don't swap.
+- [x] Never moved: AE2's spatial blacklist, `mcsingularity:spatial_immovable` (new, empty) and unbreakable blocks (bedrock). A skipped position keeps both sides as they are. Other pads move with their blocks.
+- [x] Interference: in one level, if the areas overlap or either area holds the other pad of the pair, nothing swaps and both pads show "Areas interfere".
 - [x] Cost: each pad pays `spatialSwapCost` per block over the smaller pad's cube (`× volume^costExponent`), with its own Acceleration and Energy Cards. Both pads take `spatialCooldown`. The screen shows the swap cost and cooldown for spatial pads.
 - [x] GameTests (41): blocks and a chest with its items swap and nothing drops; bedrock stays, with what faced it; entities swap with the blocks; two 3×3×3 cubes swap block for block; mixed sizes swap the smaller cube. Unit test for the swap cost.
-- [x] Testbed rig "spatial": two 3×3×3 pads with creative cells; pad A swaps on its button.
+- [x] Testbed rig "spatial": two 3×3×3 pads with creative cells; pad A swaps on its button. v2: a loose pad in cube A rides along.
 - [ ] Hand test: the spatial rig, and a 3×3×3 swap between the ground and a turned Aeronautics ship (blocks, a chest with items, a player)
 
 **Phase 6: Polish**

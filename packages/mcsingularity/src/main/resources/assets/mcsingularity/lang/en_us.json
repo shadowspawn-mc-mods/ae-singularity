@@ -10,6 +10,7 @@
   "gui.mcsingularity.status.partner_off_network": "Partner not on network",
   "gui.mcsingularity.status.partner_in_transit": "Partner in transit",
   "gui.mcsingularity.status.error_full": "Pair used by 3+ pads",
+  "gui.mcsingularity.status.interference": "Areas interfere",
   "gui.mcsingularity.status.no_link_mode": "Both pads receive-only",
   "gui.mcsingularity.status.linked": "Linked",
   "gui.mcsingularity.mode.receive_only": "Receive only",

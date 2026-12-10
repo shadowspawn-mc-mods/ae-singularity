@@ -412,7 +412,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     public void setStatus(PadStatus status) {
         this.status = status;
-        if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE) {
+        if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE && status != PadStatus.INTERFERENCE) {
             partner = null;
         }
     }

@@ -13,6 +13,8 @@ public enum PadStatus {
     PARTNER_IN_TRANSIT,
     /** More than two pads anywhere hold the same singularity pair. */
     ERROR_FULL,
+    /** Spatial: the areas overlap, or one holds the other pad, so the swap cannot run. */
+    INTERFERENCE,
     /** Linked, but neither pad can send (both receive-only). */
     NO_LINK_MODE,
     LINKED
