@@ -42,6 +42,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -354,6 +357,100 @@ public final class Testbed {
             level.setBlock(c.padA().above().west(), Blocks.STONE_BRICKS.defaultBlockState(), 3);
             level.setBlock(c.at(4).above().east(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
         });
+        // Swivel ship (needs -PwithShips): a glued platform with pad B on a Simulated swivel bearing lying on its side,
+        // so the ship tilts. Pad A on the lane swaps 3x3x3 cubes with it on its button. The drive is east of the lane:
+        // a creative motor at 2 RPM, a clutch (lever on: stopped) and a gearshift (lever: reverse), up a shaft to the
+        // bearing's cog. The first turn assembles the ship; stopping holds its angle (the bearing locks unpowered).
+        rig("swivel_ship", 1, new String[] { "Swivel ship:", "east levers turn", "it (low: go/stop", "high: reverse)" }, "simulated", c -> {
+            var level = c.level();
+            // Lane: pad A swaps on its button, a bridge ring links the lane's grid to the ship's.
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            a.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            a.toggleShowArea();
+            c.button(c.padA());
+            var cubeA = c.padA().above();
+            level.setBlock(cubeA.west().south(), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            level.setBlock(cubeA.west().south().above(), Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(cubeA.west().south().above()) instanceof ChestBlockEntity chest) {
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 12));
+            }
+            level.setBlock(cubeA.east().north(), Blocks.OAK_FENCE.defaultBlockState(), 3);
+            var linkA = c.at(5).above(2).south(2);
+            PartHelper.setPart(level, c.at(5).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(level, c.at(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            bridgeRing(level, linkA);
+
+            // East of the lane, clear of it while the ship turns: r is the ground under the bearing's axis.
+            var r = c.at(LENGTH + 10);
+            int h = 6; // axis height: the platform reaches 5 blocks from it
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dz = -5; dz <= 3; dz++) {
+                    level.setBlock(r.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    for (int dy = 0; dy <= h + 6; dy++) {
+                        level.setBlock(r.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                    }
+                }
+            }
+            var axis = r.above(h);
+            // Platform: planks x -3..3, z -1..2 south of the bearing, which faces it from the north.
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -1; dz <= 2; dz++) {
+                    level.setBlock(axis.offset(dx, 0, dz), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+                }
+            }
+            var deck = axis.above();
+            level.setBlock(deck.west(3), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+            for (int dx = -2; dx <= 2; dx++) {
+                PartHelper.setPart(level, deck.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            }
+            PartHelper.setPart(level, deck.east(2).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(level, deck.east(2).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            var linkB = deck.east(2).above(2).south(2);
+            bridgeRing(level, linkB);
+            var padB = deck.west(1);
+            var b = c.pad(padB, AEItems.SPATIAL_16_CELL_COMPONENT);
+            b.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            b.toggleShowArea();
+            var cubeB = padB.above();
+            level.setBlock(cubeB.west().south(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(cubeB.east().north().above(), Blocks.GLASS.defaultBlockState(), 3);
+            glue(level, axis.offset(-3, 0, -1), axis.offset(3, 4, 2));
+
+            // Bearing on its side (axis north-south), its cog turned by the cogwheel east of it.
+            var bearing = axis.north(2);
+            level.setBlock(bearing, modBlock("simulated", "swivel_bearing", "facing", "south"), 3);
+            level.setBlock(bearing.east(), create("cogwheel", "axis", "z"), 3);
+            // Drive: gearbox north of the cogwheel, fed by a shaft from the motor on the ground.
+            var column = bearing.east().north();
+            level.setBlock(column, create("gearbox", "axis", "x"), 3);
+            level.setBlock(column.atY(r.getY()), create("creative_motor", "facing", "up"), 3);
+            scrollValue(level, column.atY(r.getY()), 2);
+            level.setBlock(column.atY(r.getY() + 1), create("clutch", "axis", "y", "powered", "true"), 3);
+            level.setBlock(column.atY(r.getY() + 2), create("shaft", "axis", "y"), 3);
+            level.setBlock(column.atY(r.getY() + 3), create("gearshift", "axis", "y"), 3);
+            for (int y = r.getY() + 4; y < column.getY(); y++) {
+                level.setBlock(column.atY(y), create("shaft", "axis", "y"), 3);
+            }
+            // Levers on the west side: the low one starts on, so nothing turns until it is flipped.
+            level.setBlock(column.atY(r.getY() + 1).west(), Blocks.LEVER.defaultBlockState()
+                    .setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.WEST)
+                    .setValue(BlockStateProperties.POWERED, true), 3);
+            level.setBlock(column.atY(r.getY() + 3).west(), Blocks.LEVER.defaultBlockState()
+                    .setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.WEST), 3);
+
+            var server = level.getServer();
+            server.tell(new TickTask(server.getTickCount() + 10, () -> {
+                var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
+                QuantumBridgeBlockEntity.assignFrequency(singularity);
+                for (var link : new BlockPos[] { linkA, linkB }) {
+                    if (level.getBlockEntity(link) instanceof QuantumBridgeBlockEntity core) {
+                        core.getExposedInventoryForSide(Direction.SOUTH).addItems(singularity.copy());
+                    }
+                }
+            }));
+        });
     }
 
     private Testbed() {
@@ -361,7 +458,12 @@ public final class Testbed {
 
     /** A Create block with the given properties (name, value, ...); air if Create is missing. */
     private static BlockState create(String name, String... properties) {
-        var block = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.fromNamespaceAndPath("create", name));
+        return modBlock("create", name, properties);
+    }
+
+    /** A block from another mod with the given properties (name, value, ...); air if the mod is missing. */
+    private static BlockState modBlock(String mod, String name, String... properties) {
+        var block = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.fromNamespaceAndPath(mod, name));
         if (block.isEmpty()) {
             return Blocks.AIR.defaultBlockState();
         }
@@ -376,6 +478,33 @@ public final class Testbed {
         @SuppressWarnings("unchecked")
         var property = (Property<T>) state.getBlock().getStateDefinition().getProperty(name);
         return property == null ? state : property.getValue(value).map(v -> state.setValue(property, v)).orElse(state);
+    }
+
+    /**
+     * Create Super Glue over the blocks from {@code from} to {@code to}, replacing any glue already there (a
+     * rebuild). Create is only on the runtime classpath, so the entity is made by reflection.
+     */
+    private static void glue(ServerLevel level, BlockPos from, BlockPos to) {
+        try {
+            var type = Class.forName("com.simibubi.create.content.contraptions.glue.SuperGlueEntity");
+            var box = AABB.encapsulatingFullBlocks(from, to);
+            for (var old : level.getEntitiesOfClass(Entity.class, box.inflate(8), type::isInstance)) {
+                old.discard();
+            }
+            level.addFreshEntity((Entity) type.getConstructor(Level.class, AABB.class).newInstance(level, box));
+        } catch (ReflectiveOperationException e) {
+            MCSingularity.LOGGER.warn("Testbed: could not glue {} to {}", from, to, e);
+        }
+    }
+
+    /** Sets a Create kinetic block's scroll value (a creative motor's RPM) before its network first ticks. */
+    private static void scrollValue(ServerLevel level, BlockPos pos, int value) {
+        var be = level.getBlockEntity(pos);
+        if (be != null) {
+            var tag = be.saveWithoutMetadata(level.registryAccess());
+            tag.putInt("ScrollValue", value);
+            be.loadWithComponents(tag, level.registryAccess());
+        }
     }
 
     /** A Quantum Network Bridge: a link chamber with 8 rings around it in the x-y plane. */
