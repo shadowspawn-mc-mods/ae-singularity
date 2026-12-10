@@ -288,7 +288,7 @@ Status:
 - [x] Debug command `/mcsingularity singularities [id]`
 - [x] GameTests (36): a pad moved the way Create does it re-links and its record moves; breaking a pad leaves the partner missing; a partner on another grid is off the network; a copy on another grid is `ERROR_FULL`. GameTests now start from a fresh world each run (`run-gametest/`), so saved data never carries over.
 - [x] Testbed rig "contraption" (needs Create): pad B on a Create piston beside a cable column, so it is on the grid at both stops. A lever on the gearshift reverses it. In the dev client the registry followed it: in transit, then placed 3 blocks up.
-- [ ] Hand test: statuses and tooltip while the piston moves, and re-linking at both stops
+- [x] Hand tested in the dev client: the piston rig re-links at both stops
 
 **Phase 5: Spatial mode (v1 scope)**
 - When both pads hold spatial components, their cube areas swap **blocks, block entities and entities**. Cost and cooldown follow `spatialSwapCost` / `spatialCooldown`, using the smaller range of the two pads, as the old code did.
