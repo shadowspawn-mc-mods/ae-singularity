@@ -44,6 +44,8 @@ import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import dev.ryanhcode.sable.companion.math.BoundingBox3d;
+import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
@@ -361,7 +363,7 @@ public final class Testbed {
         // so the ship tilts. Pad A on the lane swaps 3x3x3 cubes with it on its button. The drive is east of the lane:
         // a creative motor at 2 RPM, a clutch (lever on: stopped) and a gearshift (lever: reverse), up a shaft to the
         // bearing's cog. The first turn assembles the ship; stopping holds its angle (the bearing locks unpowered).
-        rig("swivel_ship", 2, new String[] { "Swivel ship:", "east levers turn", "it (low: go/stop", "high: reverse)" }, "simulated", c -> {
+        rig("swivel_ship", 3, new String[] { "Swivel ship:", "east levers turn", "it (low: go/stop", "high: reverse)" }, "simulated", c -> {
             var level = c.level();
             // Lane: pad A swaps on its button, a bridge ring links the lane's grid to the ship's.
             var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
@@ -384,6 +386,7 @@ public final class Testbed {
             // East of the lane, clear of it while the ship turns: r is the ground under the bearing's axis.
             var r = c.at(LENGTH + 10);
             int h = 6; // axis height: the platform reaches 5 blocks from it
+            removeShips(level, AABB.encapsulatingFullBlocks(r.offset(-6, -1, -5), r.offset(6, h + 6, 3)).inflate(8));
             for (int dx = -6; dx <= 6; dx++) {
                 for (int dz = -5; dz <= 3; dz++) {
                     level.setBlock(r.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
@@ -497,6 +500,36 @@ public final class Testbed {
             level.addFreshEntity((Entity) type.getConstructor(Level.class, AABB.class).newInstance(level, box));
         } catch (ReflectiveOperationException e) {
             MCSingularity.LOGGER.warn("Testbed: could not glue {} to {}", from, to, e);
+        }
+    }
+
+    /**
+     * Removes every Sable ship (sub-level) whose bounds meet {@code area}, as {@code /sable sub_level remove} does, so a
+     * rebuilt rig does not overlap the ship assembled from its last build. Sable is only on the runtime classpath, so
+     * this goes through reflection; without it there is nothing to remove.
+     */
+    private static void removeShips(ServerLevel level, AABB area) {
+        try {
+            var containerType = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer");
+            var container = containerType.getMethod("getContainer", ServerLevel.class).invoke(null, level);
+            if (container == null) {
+                return;
+            }
+            var subLevelType = Class.forName("dev.ryanhcode.sable.sublevel.SubLevel");
+            var reasonType = Class.forName("dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason");
+            var removed = reasonType.getField("REMOVED").get(null);
+            var bounds = subLevelType.getMethod("boundingBox");
+            var remove = containerType.getMethod("removeSubLevel", subLevelType, reasonType);
+            var box = new BoundingBox3d(area);
+            for (var ship : List.copyOf((List<?>) containerType.getMethod("getAllSubLevels").invoke(container))) {
+                if (((BoundingBox3dc) bounds.invoke(ship)).intersects(box)) {
+                    remove.invoke(container, ship, removed);
+                }
+            }
+        } catch (ClassNotFoundException e) {
+            // No Sable: no ships.
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            MCSingularity.LOGGER.warn("Testbed: could not remove ships in {}", area, e);
         }
     }
 
