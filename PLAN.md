@@ -182,7 +182,7 @@ Tracking where each singularity is breaks into three parts.
 - Placeholder model; lang
 - Done when: two pads on one cable network teleport a player and mobs in survival with correct costs
 
-Phase 1 status (branch `feature/phase-1-pad`): **done, closing out** (merge into `main`).
+Phase 1 status (branch `feature/phase-1-pad`): **done**, merged in #3.
 - [x] `core` rules with JUnit tests: area (with booster offset), transfer mapping, link modes, costs, card factors, cell parallelism, cooldowns, redstone modes
 - [x] `TeleporterPadPart`:
   - singularity, mode-component and energy-cell slots
