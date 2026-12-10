@@ -50,6 +50,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.storage.LevelResource;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
@@ -652,7 +653,7 @@ public final class Testbed {
             var level = c.level();
             var bearing = c.at(1).above().north();
             var near = AABB.encapsulatingFullBlocks(bearing.offset(-3, -1, -3), bearing.offset(3, 3, 3));
-            run.await("pads linked", 200, () -> status(level, c.padA()) == PadStatus.LINKED)
+            run.await("pads linked and cooled down", 400, () -> ready(level, c.padA()) && ready(level, c.padB()))
                     .act("pad A swaps", () -> press(level, c.padA().north()))
                     .waitTicks(20)
                     .check("the bearing stayed", () -> level.getBlockState(bearing).getBlock() == create("mechanical_bearing")
@@ -685,7 +686,7 @@ public final class Testbed {
             var nearE = AABB.encapsulatingFullBlocks(c.padA().offset(-3, 0, -1), c.padA().offset(3, 3, 6));
             var areaA = AABB.encapsulatingFullBlocks(c.padA().offset(-1, 0, -1), c.padA().offset(1, 3, 1));
             var areaB = AABB.encapsulatingFullBlocks(c.padB().offset(-1, 0, -1), c.padB().offset(1, 3, 1));
-            run.await("pads linked", 200, () -> status(level, c.padA()) == PadStatus.LINKED)
+            run.await("pads linked and cooled down", 400, () -> ready(level, c.padA()) && ready(level, c.padB()))
                     .act("the pad with the stand sends", () -> press(level,
                             (level.getEntitiesOfClass(ArmorStand.class, areaA).isEmpty() ? c.padB() : c.padA()).north()))
                     .waitTicks(20)
@@ -725,7 +726,7 @@ public final class Testbed {
         }, (c, run) -> {
             var level = c.level();
             var ends = new BlockPos[2]; // from, to
-            run.await("pads linked", 200, () -> status(level, c.padA()) == PadStatus.LINKED)
+            run.await("pads linked and cooled down", 400, () -> ready(level, c.padA()) && ready(level, c.padB()))
                     .act("pick a side", () -> {
                         boolean atA = level.getBlockState(c.padA().above(3)).is(Blocks.CHEST);
                         ends[0] = atA ? c.padA() : c.padB();
@@ -735,13 +736,22 @@ public final class Testbed {
                             Blocks.REDSTONE_BLOCK.defaultBlockState(), 3))
                     .await("the chest is on the cart", 100, () -> cartWithContraption(level, ends[0]) != null)
                     // Send while the assembler is still powered: unpowered, it takes the chest back off the cart.
+                    // A cart that just arrived is teleport-immune for a while (teleport sickness): wait it out.
+                    .await("the cart can teleport again", 200, () -> {
+                        var cart = cartWithContraption(level, ends[0]);
+                        return cart != null && !TeleportSickness.isTeleportBlocked(cart);
+                    })
                     .act("send", () -> press(level, ends[0].north()))
                     .waitTicks(5)
-                    .act("unpower it", () -> level.setBlock(ends[0].above(2).north(), Blocks.AIR.defaultBlockState(), 3))
+                    // The redstone block is in the pad's area, so it went across with the cart: unpower both sides.
+                    .act("unpower it", () -> {
+                        level.setBlock(c.padA().above(2).north(), Blocks.AIR.defaultBlockState(), 3);
+                        level.setBlock(c.padB().above(2).north(), Blocks.AIR.defaultBlockState(), 3);
+                    })
                     .await("the chest landed on the far side with its 3 diamonds", 200,
                             () -> level.getBlockEntity(ends[1].above(3)) instanceof ChestBlockEntity chest
                                     && chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 3,
-                            () -> "far side: " + level.getBlockState(ends[1].above(3)))
+                            () -> "near " + cartSide(level, ends[0]) + "; far " + cartSide(level, ends[1]))
                     .waitTicks(40);
         });
         // Ship grab: one crane carries both pads on its own grid: pad X under its boom tip (facing down) and pad H over
@@ -1079,6 +1089,17 @@ public final class Testbed {
     }
 
     /** A minecart on the cart assembler 2 above {@code pad} carrying a contraption, or null. */
+    /** What a minecart pad holds: its area's blocks and the carts near it, with their riders. */
+    private static String cartSide(ServerLevel level, BlockPos pad) {
+        var out = new StringBuilder("[" + describe(level, new BlockPos[] { pad.offset(-1, 1, -1), pad.offset(1, 3, 1) }));
+        for (var cart : level.getEntitiesOfClass(AbstractMinecart.class, new AABB(pad).inflate(3))) {
+            out.append(String.format(" cart@%.1f,%.1f,%.1f v%.2f", cart.getX() - pad.getX(), cart.getY() - pad.getY(),
+                    cart.getZ() - pad.getZ(), cart.getDeltaMovement().length()));
+            cart.getPassengers().forEach(r -> out.append(" +").append(r.getType().toShortString()));
+        }
+        return out.append(']').toString();
+    }
+
     private static AbstractMinecart cartWithContraption(ServerLevel level, BlockPos pad) {
         for (var cart : level.getEntitiesOfClass(AbstractMinecart.class, new AABB(pad.above(2)).inflate(0.5))) {
             for (var rider : cart.getPassengers()) {
@@ -1102,6 +1123,12 @@ public final class Testbed {
     private static int step(ServerLevel level, BlockPos sequencer) {
         var be = level.getBlockEntity(sequencer);
         return be == null ? -2 : be.saveWithoutMetadata(level.registryAccess()).getInt("InstructionIndex");
+    }
+
+    /** Whether the pad at {@code pos} is linked and off cooldown, so a press sends. */
+    private static boolean ready(ServerLevel level, BlockPos pos) {
+        return PartHelper.getPart(level, pos, Direction.UP) instanceof TeleporterPadPart pad
+                && pad.getStatus() == PadStatus.LINKED && pad.getCooldown() == 0;
     }
 
     private static PadStatus status(ServerLevel level, BlockPos pos) {
