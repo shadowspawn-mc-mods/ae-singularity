@@ -33,6 +33,29 @@ repositories {
         url = 'https://maven.neoforged.net/releases'
         content { includeGroup 'org.appliedenergistics' }
     }
+    // Sable (ships / sub-levels) and its compatibility library
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'RyanHCode'
+                url = 'https://maven.ryanhcode.dev/releases'
+            }
+        }
+        filter {
+            includeGroup 'dev.ryanhcode.sable'
+            includeGroup 'dev.ryanhcode.sable-companion'
+        }
+    }
+    // Modrinth, only for the optional ship test mods below
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter { includeGroup 'maven.modrinth' }
+    }
 }
 
 base {
@@ -127,6 +150,20 @@ configurations {
 dependencies {
     // Applied Energistics 2 (hard dependency)
     implementation "org.appliedenergistics:appliedenergistics2:${ae2_version}"
+
+    // Sable Companion: tiny MIT library bundled in our jar. Without Sable it reports that nothing is on a
+    // ship; with Sable installed, Sable takes it over and gives real ship poses. No hard dependency.
+    jarJar(implementation("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:[${sable_companion_version},)")) {
+        version { prefer sable_companion_version }
+    }
+
+    // Ship testing in the dev client: ./gradlew runClient -PwithShips adds Sable, Create and Create
+    // Aeronautics. Off by default so the normal client, GameTests and CI never load them.
+    if (project.hasProperty('withShips')) {
+        localRuntime "maven.modrinth:sable:${sable_version}"
+        localRuntime "maven.modrinth:create:${create_version}"
+        localRuntime "maven.modrinth:create-aeronautics:${aeronautics_version}"
+    }
 
     // Unit tests for the loader-agnostic core package
     testImplementation "org.junit.jupiter:junit-jupiter:${junit_version}"

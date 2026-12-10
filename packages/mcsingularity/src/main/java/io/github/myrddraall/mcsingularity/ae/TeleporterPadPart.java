@@ -1,5 +1,8 @@
 package io.github.myrddraall.mcsingularity.ae;
 
+import io.github.myrddraall.mcsingularity.core.Vec3d;
+import io.github.myrddraall.mcsingularity.core.PadSpace;
+import dev.ryanhcode.sable.companion.SableCompanion;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +52,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -80,6 +84,13 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private boolean pendingPulse;
     private boolean pendingReceivePulse;
     private boolean lastPowered;
+    /** Draw the area's outline in the world (toggled from the screen). */
+    private boolean showArea;
+    /** What clients were last sent for the outline: shown, side length, offset. */
+    private int syncedOutline = -1;
+    /** Client only: the outline to draw, or null. */
+    @Nullable
+    private Box clientOutline;
 
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
@@ -180,7 +191,38 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return be != null && be.getLevel() instanceof ServerLevel level ? level : null;
     }
 
-    /** The pad's area of effect, in its own block grid (the world grid for now); null if not placed. */
+    /**
+     * The pad's block grid: the world's, or a Sable ship's when the pad is on one (through Sable
+     * Companion, which answers "not on a ship" when Sable is absent). Asked fresh each time, never
+     * cached: ships move.
+     */
+    public PadSpace getSpace() {
+        var level = getServerLevel();
+        var pos = getPos();
+        if (level == null || pos == null) {
+            return PadSpace.WORLD;
+        }
+        var ship = SableCompanion.INSTANCE.getContaining(level, pos);
+        if (ship == null) {
+            return PadSpace.WORLD;
+        }
+        var pose = ship.logicalPose();
+        return new PadSpace() {
+            @Override
+            public Vec3d toWorld(Vec3d local) {
+                var w = pose.transformPosition(new Vec3(local.x(), local.y(), local.z()));
+                return new Vec3d(w.x, w.y, w.z);
+            }
+
+            @Override
+            public Vec3d toLocal(Vec3d world) {
+                var l = pose.transformPositionInverse(new Vec3(world.x(), world.y(), world.z()));
+                return new Vec3d(l.x, l.y, l.z);
+            }
+        };
+    }
+
+    /** The pad's area of effect, in its own block grid (see {@link #getSpace()}); null if not placed. */
     @Nullable
     public Box getArea(int range) {
         var pos = getPos();
@@ -616,6 +658,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             upgradesChanged();
             wakeUp();
         }
+        syncOutline();
     }
 
     /** Cells the energy slot takes: the base plus some per Capacity Card. */
@@ -694,6 +737,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         pendingPulse = data.getBoolean("pendingPulse");
         pendingReceivePulse = data.getBoolean("pendingReceivePulse");
         lastPowered = data.getBoolean("lastPowered");
+        showArea = data.getBoolean("showArea");
     }
 
     @Override
@@ -710,6 +754,75 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.putBoolean("pendingPulse", pendingPulse);
         data.putBoolean("pendingReceivePulse", pendingReceivePulse);
         data.putBoolean("lastPowered", lastPowered);
+        data.putBoolean("showArea", showArea);
+    }
+
+    // ---- Area outline --------------------------------------------------------------------------
+
+    public boolean isShowingArea() {
+        return showArea;
+    }
+
+    public void toggleShowArea() {
+        showArea = !showArea;
+        markForSave();
+        syncOutline();
+    }
+
+    /** Whether the outline is drawn: a receive-only pad has no area of its own. */
+    private boolean outlineShown() {
+        return showArea && getPadMode() != PadMode.RECEIVE_ONLY;
+    }
+
+    /** Sends the outline to clients when it has changed. */
+    private void syncOutline() {
+        if (isClientSide() || getHost() == null) {
+            return;
+        }
+        int packed = outlineShown() ? (getRange() << 8) | (getAreaDistance() << 1) | 1 : 0;
+        if (packed != syncedOutline) {
+            syncedOutline = packed;
+            getHost().markForUpdate();
+        }
+    }
+
+    /** Client only: the outline to draw, in the pad's own block grid; null when off. */
+    @Nullable
+    public Box getClientOutline() {
+        return clientOutline;
+    }
+
+    @Override
+    public void writeToStream(RegistryFriendlyByteBuf data) {
+        super.writeToStream(data);
+        data.writeBoolean(outlineShown());
+        data.writeVarInt(getRange());
+        data.writeVarInt(getAreaDistance());
+    }
+
+    @Override
+    public boolean readFromStream(RegistryFriendlyByteBuf data) {
+        boolean changed = super.readFromStream(data);
+        boolean show = data.readBoolean();
+        int range = data.readVarInt();
+        int distance = data.readVarInt();
+        var pos = getPos();
+        var side = getSide();
+        clientOutline = show && pos != null && side != null
+                ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
+                        distance)
+                : null;
+        AreaOutlines.update(this);
+        return changed;
+    }
+
+    @Override
+    public void removeFromWorld() {
+        super.removeFromWorld();
+        if (isClientSide()) {
+            clientOutline = null;
+            AreaOutlines.update(this);
+        }
     }
 
     private static <E extends Enum<E>> E readEnum(Class<E> type, String name, E fallback) {

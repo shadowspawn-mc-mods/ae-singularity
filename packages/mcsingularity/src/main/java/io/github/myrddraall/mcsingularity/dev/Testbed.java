@@ -23,10 +23,12 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
@@ -40,6 +42,7 @@ import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -59,7 +62,7 @@ public final class Testbed {
     private static final int LENGTH = 10; // cable length; pads at +2 and +7
     private static final long FREQ_BASE = 7_000_000L;
 
-    private record Rig(String name, int version, String[] sign, Consumer<Ctx> build) {
+    private record Rig(String name, int version, String[] sign, Consumer<Ctx> build, String needsMod) {
     }
 
     /** Where a rig is being built: its lane's west end at ground level. */
@@ -166,9 +169,10 @@ public final class Testbed {
             c.pad(c.padA(), AEItems.CELL_COMPONENT_4K);
             c.pad(c.padB(), AEItems.CELL_COMPONENT_4K);
         });
-        rig("boosted", 2, new String[] { "3 Wireless", "Boosters: area", "3 blocks up.", "Climb, step on" }, c -> {
+        rig("boosted", 3, new String[] { "3 Wireless", "Boosters: area", "3 blocks up.", "Climb, step on" }, c -> {
             var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
             a.getUpgrades().insertItem(0, AEItems.WIRELESS_BOOSTER.stack(3), false);
+            a.toggleShowArea();
             var level = c.level();
             level.setBlock(c.padA().above(3), Blocks.GLASS.defaultBlockState(), 3);
             for (int dy = 0; dy <= 3; dy++) {
@@ -226,6 +230,56 @@ public final class Testbed {
                 }
             }));
         });
+        // Needs the ship mods: ./gradlew runClient -PwithShips. Glue the raft with Super Glue, then hold
+        // right-click on the Physics Assembler and pull its lever: pad B is then on a Sable ship.
+        rig("ship", 2, new String[] { "Ship: glue the", "raft east, use", "the Physics", "Assembler" }, "sable", c -> {
+            var level = c.level();
+            // Ground: pad A and a bridge ring, as in the Nether rig.
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            var linkA = c.at(5).above(2).south(2);
+            PartHelper.setPart(level, c.at(5).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(level, c.at(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            bridgeRing(level, linkA);
+
+            // The raft, east of the lane: planks with an energy cell, cable, pad B, a ring and the assembler.
+            var raft = c.at(LENGTH + 3);
+            for (int dx = -1; dx <= 7; dx++) {
+                for (int dz = -2; dz <= 3; dz++) {
+                    level.setBlock(raft.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    for (int dy = 0; dy <= 5; dy++) {
+                        level.setBlock(raft.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                    }
+                }
+            }
+            for (int dx = 0; dx <= 6; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlock(raft.offset(dx, 0, dz), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+                }
+            }
+            var deck = raft.above();
+            level.setBlock(deck, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+            for (int dx = 1; dx <= 5; dx++) {
+                PartHelper.setPart(level, deck.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            }
+            PartHelper.setPart(level, deck.east(4).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(level, deck.east(4).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            var linkB = deck.east(4).above(2).south(2);
+            bridgeRing(level, linkB);
+            c.pad(deck.east(2), AEItems.CELL_COMPONENT_1K).toggleShowArea();
+            BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("simulated:physics_assembler"))
+                    .ifPresent(b -> level.setBlock(deck.offset(6, 0, -2), b.defaultBlockState(), 3));
+
+            var server = level.getServer();
+            server.tell(new TickTask(server.getTickCount() + 10, () -> {
+                var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
+                QuantumBridgeBlockEntity.assignFrequency(singularity);
+                for (var link : new BlockPos[] { linkA, linkB }) {
+                    if (level.getBlockEntity(link) instanceof QuantumBridgeBlockEntity core) {
+                        core.getExposedInventoryForSide(Direction.SOUTH).addItems(singularity.copy());
+                    }
+                }
+            }));
+        });
     }
 
     private Testbed() {
@@ -244,7 +298,12 @@ public final class Testbed {
     }
 
     private static void rig(String name, int version, String[] sign, Consumer<Ctx> build) {
-        RIGS.add(new Rig(name, version, sign, build));
+        RIGS.add(new Rig(name, version, sign, build, null));
+    }
+
+    /** A rig built only while {@code modId} is loaded (it is built later, once it is). */
+    private static void rig(String name, int version, String[] sign, String modId, Consumer<Ctx> build) {
+        RIGS.add(new Rig(name, version, sign, build, modId));
     }
 
     /** Adds a Redstone Card and cycles to the given modes. */
@@ -311,6 +370,9 @@ public final class Testbed {
         for (int i = 0; i < RIGS.size(); i++) {
             var rig = RIGS.get(i);
             if (only != null && !only.equals(rig.name())) {
+                continue;
+            }
+            if (rig.needsMod() != null && !ModList.get().isLoaded(rig.needsMod())) {
                 continue;
             }
             if (!force && data.tag.getInt(rig.name()) >= rig.version()) {
