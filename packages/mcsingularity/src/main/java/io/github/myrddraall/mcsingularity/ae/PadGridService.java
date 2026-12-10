@@ -76,11 +76,17 @@ public final class PadGridService implements IGridServiceProvider {
             byFrequency.computeIfAbsent(freq, f -> new ArrayList<>(2)).add(pad);
         }
 
-        for (var group : byFrequency.values()) {
-            if (group.size() == 1) {
-                group.getFirst().setStatus(PadStatus.PARTNER_MISSING);
-            } else if (group.size() > 2) {
+        for (var entry : byFrequency.entrySet()) {
+            var group = entry.getValue();
+            // Copies of a pad (schematics, /clone) can put a third one on another grid: count them all.
+            if (group.size() > 2 || SingularityRegistry.liveCount(entry.getKey()) > 2) {
                 group.forEach(p -> p.setStatus(PadStatus.ERROR_FULL));
+            } else if (group.size() == 1) {
+                var pad = group.getFirst();
+                var partner = SingularityRegistry.partnerOf(pad);
+                pad.setStatus(partner == null ? PadStatus.PARTNER_MISSING
+                        : partner.state() == SingularityRegistry.State.IN_TRANSIT ? PadStatus.PARTNER_IN_TRANSIT
+                        : PadStatus.PARTNER_OFF_NETWORK);
             } else {
                 tickPair(group.get(0), group.get(1));
             }

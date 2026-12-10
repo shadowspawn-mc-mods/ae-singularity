@@ -1,5 +1,6 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import net.minecraft.core.BlockPos;
 import appeng.client.gui.Icon;
 import appeng.client.gui.widgets.ToggleButton;
 import java.util.ArrayList;
@@ -147,8 +148,14 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         setTextContent("link_status", status);
         var id = menu.frequency == 0 ? Component.translatable("gui.mcsingularity.tt.cell.0")
                 : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
-        linkTooltip.setTooltip(List.of(Component.translatable("gui.mcsingularity.tt.link.title"), status,
-                line("link.id", id)));
+        var link = new ArrayList<Component>(List.of(Component.translatable("gui.mcsingularity.tt.link.title"),
+                status, line("link.id", id)));
+        if (!menu.partnerDimension.isEmpty()) {
+            var at = BlockPos.of(menu.partnerWhere);
+            link.add(line(menu.status == PadStatus.PARTNER_IN_TRANSIT ? "link.last_at" : "link.at",
+                    value(dimensionName(menu.partnerDimension) + " " + at.getX() + ", " + at.getY() + ", " + at.getZ())));
+        }
+        linkTooltip.setTooltip(link);
 
         cooldownBar.setTooltip(cooldownText(menu.cooldown, menu.cooldownMax, menu.stats));
         partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown, menu.partnerCooldownMax, menu.partnerStats));
@@ -333,6 +340,16 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 .append(Component.literal(")").withStyle(ChatFormatting.GRAY)) : Component.empty();
         return List.of(Component.translatable("gui.mcsingularity.tt.area.title"), size,
                 line("area.offset", value(plural("blocks", boosters)), why));
+    }
+
+    /** "Overworld", "Nether", "End", or the dimension's id. */
+    private static String dimensionName(String id) {
+        return switch (id) {
+            case "minecraft:overworld" -> "Overworld";
+            case "minecraft:the_nether" -> "Nether";
+            case "minecraft:the_end" -> "End";
+            default -> id;
+        };
     }
 
     /** "1 block" / "3 blocks". */

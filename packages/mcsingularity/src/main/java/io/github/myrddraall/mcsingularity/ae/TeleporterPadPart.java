@@ -5,6 +5,7 @@ import io.github.myrddraall.mcsingularity.core.PadSpace;
 import dev.ryanhcode.sable.companion.SableCompanion;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -86,6 +87,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private boolean lastPowered;
     /** Draw the area's outline in the world (toggled from the screen). */
     private boolean showArea;
+    /** This end of the pair, for {@link SingularityRegistry}; kept through Create moves. Null without a singularity. */
+    @Nullable
+    private UUID endId;
     /** What clients were last sent for the outline: shown, side length, offset. */
     private int syncedOutline = -1;
     /** Client only: the outline to draw, or null. */
@@ -121,6 +125,19 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     // ---- Identity and capabilities -------------------------------------------------------------
+
+    @Nullable
+    public UUID getEndId() {
+        return endId;
+    }
+
+    UUID ensureEndId() {
+        if (endId == null) {
+            endId = UUID.randomUUID();
+            markForSave();
+        }
+        return endId;
+    }
 
     /** Frequency of the held singularity, or 0 if none. */
     public long getFrequency() {
@@ -647,7 +664,14 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     @Override
     public void onChangeInventory(AppEngInternalInventory inv, int slot) {
-        if (inv == energyInv) {
+        if (inv == singularityInv && !isClientSide() && getServerLevel() != null) {
+            // A new singularity is a new end; the old one left this pad as an item.
+            SingularityRegistry.forget(this, endId);
+            endId = null;
+            if (getHost() != null && getHost().isInWorld()) {
+                SingularityRegistry.record(this);
+            }
+        } else if (inv == energyInv) {
             // The buffer is sized like the inserted cell, so taking cells out can shrink it.
             internalCharge = Math.min(internalCharge, internalMax());
             markForSave();
@@ -696,6 +720,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     @Override
     public void addAdditionalDrops(List<ItemStack> drops, boolean wrenched) {
         super.addAdditionalDrops(drops, wrenched);
+        if (!isClientSide()) {
+            SingularityRegistry.forget(this, endId); // the singularity leaves as an item
+        }
         for (var stack : padUpgrades) {
             if (!stack.isEmpty()) {
                 drops.add(stack);
@@ -738,6 +765,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         pendingReceivePulse = data.getBoolean("pendingReceivePulse");
         lastPowered = data.getBoolean("lastPowered");
         showArea = data.getBoolean("showArea");
+        endId = data.hasUUID("endId") ? data.getUUID("endId") : null;
     }
 
     @Override
@@ -755,6 +783,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.putBoolean("pendingReceivePulse", pendingReceivePulse);
         data.putBoolean("lastPowered", lastPowered);
         data.putBoolean("showArea", showArea);
+        if (endId != null) {
+            data.putUUID("endId", endId);
+        }
     }
 
     // ---- Area outline --------------------------------------------------------------------------
@@ -817,12 +848,22 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     @Override
+    public void addToWorld() {
+        super.addToWorld();
+        if (!isClientSide()) {
+            SingularityRegistry.added(this);
+        }
+    }
+
+    @Override
     public void removeFromWorld() {
-        super.removeFromWorld();
         if (isClientSide()) {
             clientOutline = null;
             AreaOutlines.update(this);
+        } else {
+            SingularityRegistry.removed(this); // before super: the host still knows where the pad was
         }
+        super.removeFromWorld();
     }
 
     private static <E extends Enum<E>> E readEnum(Class<E> type, String name, E fallback) {

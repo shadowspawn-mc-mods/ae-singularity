@@ -8,6 +8,8 @@ import appeng.api.networking.GridServices;
 import appeng.api.upgrades.Upgrades;
 import appeng.core.definitions.AEItems;
 import io.github.myrddraall.mcsingularity.ae.PadGridService;
+import io.github.myrddraall.mcsingularity.ae.SingularityCommand;
+import io.github.myrddraall.mcsingularity.ae.SingularityRegistry;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.resources.ResourceLocation;
@@ -31,6 +33,9 @@ public final class MCSingularity {
         modBus.addListener(MCSingularity::commonSetup);
         NeoForge.EVENT_BUS.addListener(TeleportSickness::onTeleport);
         NeoForge.EVENT_BUS.addListener(TeleportSickness::onTravelToDimension);
+        NeoForge.EVENT_BUS.addListener(SingularityRegistry::onServerTick);
+        NeoForge.EVENT_BUS.addListener(SingularityRegistry::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(SingularityCommand::register);
         io.github.myrddraall.mcsingularity.dev.Testbed.register(); // dev environment only
     }
 

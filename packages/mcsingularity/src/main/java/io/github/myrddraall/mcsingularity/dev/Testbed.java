@@ -19,6 +19,8 @@ import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -280,9 +282,52 @@ public final class Testbed {
                 }
             }));
         });
+        // Needs Create (./gradlew runClient -PwithShips). Pad B rides a Create piston up and down beside a
+        // cable column, so it is back on the grid at both stops. The lever reverses the motor.
+        rig("contraption", 1, new String[] { "Create piston:", "flip the lever", "to move pad B;", "watch status" }, "create", c -> {
+            var level = c.level();
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            var lift = c.padB().south(2); // pad B's block, carried 3 up and back
+            for (int dy = 0; dy <= 3; dy++) {
+                PartHelper.setPart(level, c.padB().south(1).above(dy), null, null,
+                        AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+                if (dy > 0) {
+                    level.setBlock(lift.above(dy), Blocks.AIR.defaultBlockState(), 3);
+                }
+            }
+            PartHelper.setPart(level, lift, null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            c.pad(lift, null);
+            // Underground: piston facing up with 3 poles behind it; gearshift and creative motor to the east.
+            level.setBlock(lift.below(), create("mechanical_piston", "facing", "up", "axis_along_first", "true"), 3);
+            for (int dy = 2; dy <= 4; dy++) {
+                level.setBlock(lift.below(dy), create("piston_extension_pole", "facing", "up"), 3);
+            }
+            level.setBlock(lift.below().east(), create("gearshift", "axis", "x"), 3);
+            level.setBlock(lift.below().east(2), create("creative_motor", "facing", "west"), 3);
+            level.setBlock(lift.east(), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), 3);
+        });
     }
 
     private Testbed() {
+    }
+
+    /** A Create block with the given properties (name, value, ...); air if Create is missing. */
+    private static BlockState create(String name, String... properties) {
+        var block = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.fromNamespaceAndPath("create", name));
+        if (block.isEmpty()) {
+            return Blocks.AIR.defaultBlockState();
+        }
+        var state = block.get().defaultBlockState();
+        for (int i = 0; i + 1 < properties.length; i += 2) {
+            state = with(state, properties[i], properties[i + 1]);
+        }
+        return state;
+    }
+
+    private static <T extends Comparable<T>> BlockState with(BlockState state, String name, String value) {
+        @SuppressWarnings("unchecked")
+        var property = (Property<T>) state.getBlock().getStateDefinition().getProperty(name);
+        return property == null ? state : property.getValue(value).map(v -> state.setValue(property, v)).orElse(state);
     }
 
     /** A Quantum Network Bridge: a link chamber with 8 rings around it in the x-y plane. */
