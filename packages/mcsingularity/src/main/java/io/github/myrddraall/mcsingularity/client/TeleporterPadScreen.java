@@ -150,7 +150,9 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         var id = menu.frequency == 0 ? Component.translatable("gui.mcsingularity.tt.cell.0")
                 : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
         var link = new ArrayList<Component>(List.of(Component.translatable("gui.mcsingularity.tt.link.title"),
-                status, line("status." + lower(menu.status)), line("link.id", id)));
+                status));
+        link.addAll(statusText(menu.status, menu.statusDetail));
+        link.add(line("link.id", id));
         if (!menu.partnerDimension.isEmpty()) {
             var at = BlockPos.of(menu.partnerWhere);
             link.add(line(menu.status == PadStatus.PARTNER_IN_TRANSIT ? "link.last_at" : "link.at",
@@ -202,6 +204,33 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     }
 
     // Tooltips always have the same lines, so they do not jump about as values change.
+
+    /** What the status means, exactly: one line, or one per interference cause. */
+    private static List<Component> statusText(PadStatus status, int detail) {
+        return switch (status) {
+            case INTERFERENCE -> {
+                var lines = new ArrayList<Component>();
+                if ((detail & PadStatus.INTERFERE_OVERLAP) != 0) {
+                    lines.add(line("status.interference.overlap"));
+                }
+                if ((detail & PadStatus.INTERFERE_SELF_IN_PARTNER_AREA) != 0) {
+                    lines.add(line("status.interference.self_in_partner_area"));
+                }
+                if ((detail & PadStatus.INTERFERE_PARTNER_IN_SELF_AREA) != 0) {
+                    lines.add(line("status.interference.partner_in_self_area"));
+                }
+                yield lines;
+            }
+            case ERROR_FULL -> List.of(line("status.error_full", detail));
+            case PARTNER_OFFLINE -> {
+                var values = PadStatus.values();
+                var why = detail >= 0 && detail < values.length ? values[detail] : PadStatus.OFFLINE;
+                yield List.of(line("status.partner_offline",
+                        Component.translatable("gui.mcsingularity.status." + lower(why))));
+            }
+            default -> List.of(line("status." + lower(status)));
+        };
+    }
 
     private static Component line(String key, Object... args) {
         return Component.translatable("gui.mcsingularity.tt." + key, args).withStyle(ChatFormatting.GRAY);

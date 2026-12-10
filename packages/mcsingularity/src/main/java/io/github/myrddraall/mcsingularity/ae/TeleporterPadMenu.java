@@ -43,6 +43,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
 
     @GuiSync(10)
     public PadStatus status = PadStatus.OFFLINE;
+    @GuiSync(45)
+    public int statusDetail;
     @GuiSync(11)
     public PadMode padMode = PadMode.RECEIVE_ONLY;
     @GuiSync(12)
@@ -169,6 +171,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
         var host = getHost();
         if (isServerSide() && host != null) {
             status = host.getStatus();
+            statusDetail = host.getStatusDetail();
             padMode = host.getPadMode();
             range = host.getRange();
             sendMode = host.getSendMode();
@@ -184,6 +187,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
             receiveActivity = host.getReceiveActivity();
             showArea = host.isShowingArea();
             var end = status == PadStatus.PARTNER_OFF_NETWORK || status == PadStatus.PARTNER_IN_TRANSIT
+                    || status == PadStatus.PARTNER_UNLOADED || status == PadStatus.PARTNER_OFFLINE
                     ? SingularityRegistry.partnerOf(host) : null;
             partnerDimension = end == null ? "" : end.dimension().location().toString();
             partnerWhere = end == null ? 0 : BlockPos.containing(end.world().x(), end.world().y(), end.world().z())

@@ -169,12 +169,33 @@ public final class SpatialTests {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.INTERFERENCE
                         && b.getStatus() == PadStatus.INTERFERENCE, "statuses " + a.getStatus() + ", " + b.getStatus()))
+                .thenExecute(() -> {
+                    helper.assertTrue(a.getStatusDetail() == PadStatus.INTERFERE_PARTNER_IN_SELF_AREA,
+                            "pad A causes " + a.getStatusDetail());
+                    helper.assertTrue(b.getStatusDetail() == PadStatus.INTERFERE_SELF_IN_PARTNER_AREA,
+                            "pad B causes " + b.getStatusDetail());
+                })
                 .thenIdle(20)
                 .thenExecute(() -> {
                     helper.assertBlockPresent(Blocks.GLASS, new BlockPos(1, 2, 1));
                     helper.assertTrue(padAt(helper, new BlockPos(3, 3, 2), Direction.EAST) == b, "pad B moved");
                 })
                 .thenSucceed();
+    }
+
+    /** Pads 2 blocks apart: their 3x3x3 areas share a column. Both say the areas overlap, and nothing else. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void overlappingAreasAreBlocked(GameTestHelper helper) {
+        network(helper);
+        var a = pad(helper, 2, 1009L, AEItems.SPATIAL_16_CELL_COMPONENT);
+        var b = pad(helper, 4, 1009L, AEItems.SPATIAL_16_CELL_COMPONENT);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(a.getStatus() == PadStatus.INTERFERENCE && b.getStatus() == PadStatus.INTERFERENCE,
+                    "statuses " + a.getStatus() + ", " + b.getStatus());
+            helper.assertTrue(a.getStatusDetail() == PadStatus.INTERFERE_OVERLAP
+                    && b.getStatusDetail() == PadStatus.INTERFERE_OVERLAP,
+                    "causes " + a.getStatusDetail() + ", " + b.getStatusDetail());
+        });
     }
 
     // ---- helpers -------------------------------------------------------------------------------

@@ -98,6 +98,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
+    /** What exactly is wrong, for statuses that need it (see {@link PadStatus}). */
+    private int statusDetail;
     private int cooldownMax = 1;
     @Nullable
     private TeleporterPadPart partner;
@@ -410,8 +412,17 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return status;
     }
 
+    public int getStatusDetail() {
+        return statusDetail;
+    }
+
     public void setStatus(PadStatus status) {
+        setStatus(status, 0);
+    }
+
+    public void setStatus(PadStatus status, int detail) {
         this.status = status;
+        this.statusDetail = detail;
         if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE && status != PadStatus.INTERFERENCE) {
             partner = null;
         }

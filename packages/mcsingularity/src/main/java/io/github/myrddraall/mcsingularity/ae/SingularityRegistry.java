@@ -126,6 +126,17 @@ public final class SingularityRegistry extends SavedData {
         return n;
     }
 
+    /** The pad holding this end, if it is in the world right now (its chunk is loaded). */
+    @Nullable
+    public static TeleporterPadPart livePad(UUID id) {
+        for (var pad : LIVE) {
+            if (id.equals(pad.getEndId())) {
+                return pad;
+            }
+        }
+        return null;
+    }
+
     /** The other end of the pad's pair, preferring a placed one; null if its singularity is in no pad. */
     @Nullable
     public static End partnerOf(TeleporterPadPart pad) {
