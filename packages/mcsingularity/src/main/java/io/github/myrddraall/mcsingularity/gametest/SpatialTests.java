@@ -1,5 +1,7 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
+import java.util.List;
+
 import appeng.api.ids.AEComponents;
 import appeng.api.parts.IPartHost;
 import appeng.api.parts.PartHelper;
@@ -10,7 +12,9 @@ import appeng.core.definitions.AEParts;
 import appeng.core.definitions.ItemDefinition;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
+import io.github.myrddraall.mcsingularity.core.PadSpace;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
+import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -199,6 +203,46 @@ public final class SpatialTests {
     }
 
     // ---- helpers -------------------------------------------------------------------------------
+
+    /**
+     * Ship reach, without Sable: every cell of a 2x2x2 cube on side A finds the same block (as cells of a tilted cube
+     * can). It is taken once; the other cells and their partners stay. The kept block never moves.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void reachTakesEachBlockOnce(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var target = helper.absolutePos(new BlockPos(1, 2, 6));
+        var kept = helper.absolutePos(new BlockPos(3, 2, 6));
+        helper.setBlock(new BlockPos(1, 2, 6), Blocks.GOLD_BLOCK);
+        helper.setBlock(new BlockPos(3, 2, 6), Blocks.DIAMOND_BLOCK);
+        var minB = helper.absolutePos(new BlockPos(6, 2, 6));
+        for (int dx = 0; dx < 2; dx++) {
+            for (int dy = 0; dy < 2; dy++) {
+                for (int dz = 0; dz < 2; dz++) {
+                    level.setBlock(minB.offset(dx, dy, dz), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+                }
+            }
+        }
+        var minA = helper.absolutePos(new BlockPos(1, 5, 1));
+        SpatialSwap.swap(level, minA, PadSpace.WORLD, cell -> cell.getY() == minA.getY() + 1 ? kept : target, level,
+                minB, PadSpace.WORLD, SpatialSwap.OWN_GRID, 2, List.of(new SpatialSwap.Slot(level, kept)));
+
+        int gold = 0;
+        int hay = 0;
+        for (int dx = 0; dx < 2; dx++) {
+            for (int dy = 0; dy < 2; dy++) {
+                for (int dz = 0; dz < 2; dz++) {
+                    var state = level.getBlockState(minB.offset(dx, dy, dz));
+                    gold += state.is(Blocks.GOLD_BLOCK) ? 1 : 0;
+                    hay += state.is(Blocks.HAY_BLOCK) ? 1 : 0;
+                }
+            }
+        }
+        helper.assertTrue(gold == 1 && hay == 7, "cube B has " + gold + " gold, " + hay + " hay");
+        helper.assertBlockPresent(Blocks.HAY_BLOCK, new BlockPos(1, 2, 6));
+        helper.assertBlockPresent(Blocks.DIAMOND_BLOCK, new BlockPos(3, 2, 6));
+        helper.succeed();
+    }
 
     private static void network(GameTestHelper helper) {
         helper.setBlock(new BlockPos(0, 1, 2), AEBlocks.CREATIVE_ENERGY_CELL.block());

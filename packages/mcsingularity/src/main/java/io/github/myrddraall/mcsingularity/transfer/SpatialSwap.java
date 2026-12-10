@@ -1,6 +1,8 @@
 package io.github.myrddraall.mcsingularity.transfer;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
@@ -48,36 +50,67 @@ public final class SpatialSwap {
     private record Pair(BlockPos a, Captured fromA, BlockPos b, Captured fromB) {
     }
 
+    /** A block position in one level. */
+    public record Slot(ServerLevel level, BlockPos pos) {
+    }
+
+    /**
+     * Where a cell of a pad's cube finds its block: a block position in the pad's level, in whichever grid holds it
+     * (the pad's own, the world's, or another ship's). See {@code ShipReach}.
+     */
+    @FunctionalInterface
+    public interface Cells {
+        BlockPos slot(BlockPos cell);
+    }
+
+    /** Every cell is its own block: the pad's own grid only. */
+    public static final Cells OWN_GRID = cell -> cell;
+
     /** Whether two same-level cubes overlap, so they cannot be swapped. */
     public static boolean overlaps(BlockPos minA, BlockPos minB, int size) {
         return Math.abs(minA.getX() - minB.getX()) < size && Math.abs(minA.getY() - minB.getY()) < size
                 && Math.abs(minA.getZ() - minB.getZ()) < size;
     }
 
+    /** Swaps two cubes, each in its own pad's grid only. */
+    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, ServerLevel levelB,
+            BlockPos minB, PadSpace spaceB, int size) {
+        return swap(levelA, minA, spaceA, OWN_GRID, levelB, minB, spaceB, OWN_GRID, size, List.of());
+    }
+
     /**
-     * Swaps the cube of side {@code size} at {@code minA} in level A with the one at {@code minB} in level B.
+     * Swaps the cube of side {@code size} at {@code minA} in level A with the one at {@code minB} in level B. Each
+     * cell finds its block through its side's {@code Cells}, so a pad on a ship reaches the world or another ship.
+     * Each block is taken at most once: a cell whose block another cell (on either side) already took stays, and so
+     * does its partner cell. Blocks in {@code keep} (the two pads) never move.
      *
      * @return the entities that arrived on either side, with their passengers
      */
-    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, ServerLevel levelB,
-            BlockPos minB, PadSpace spaceB, int size) {
+    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, Cells cellsA,
+            ServerLevel levelB, BlockPos minB, PadSpace spaceB, Cells cellsB, int size, Collection<Slot> keep) {
         var boxA = box(minA, size);
         var boxB = box(minB, size);
         var entitiesA = EntityTransfer.scan(levelA, boxA, spaceA);
         var entitiesB = EntityTransfer.scan(levelB, boxB, spaceB);
+        var taken = new HashSet<Slot>(keep);
 
         var pairs = new ArrayList<Pair>();
         for (int dx = 0; dx < size; dx++) {
             for (int dy = 0; dy < size; dy++) {
                 for (int dz = 0; dz < size; dz++) {
-                    var a = minA.offset(dx, dy, dz);
-                    var b = minB.offset(dx, dy, dz);
-                    if (!movable(levelA, a) || !movable(levelB, b)) {
+                    var a = cellsA.slot(minA.offset(dx, dy, dz));
+                    var b = cellsB.slot(minB.offset(dx, dy, dz));
+                    var slotA = new Slot(levelA, a);
+                    var slotB = new Slot(levelB, b);
+                    if (slotA.equals(slotB) || taken.contains(slotA) || taken.contains(slotB)
+                            || !movable(levelA, a) || !movable(levelB, b)) {
                         continue; // both stay
                     }
                     var fromA = capture(levelA, a);
                     var fromB = capture(levelB, b);
                     if (!fromA.isAir() || !fromB.isAir()) {
+                        taken.add(slotA);
+                        taken.add(slotB);
                         pairs.add(new Pair(a, fromA, b, fromB));
                     }
                 }

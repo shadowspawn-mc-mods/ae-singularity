@@ -101,6 +101,10 @@ neoForge {
             if (project.hasProperty('quickPlay')) {
                 programArguments.addAll '--quickPlaySingleplayer', project.property('quickPlay').toString()
             }
+            // Play testbed rig scripts once the world loads: ./gradlew runClient -PtestbedRun=reach
+            if (project.hasProperty('testbedRun')) {
+                systemProperty 'mcsingularity.testbedRun', project.property('testbedRun').toString()
+            }
         }
 
         server {

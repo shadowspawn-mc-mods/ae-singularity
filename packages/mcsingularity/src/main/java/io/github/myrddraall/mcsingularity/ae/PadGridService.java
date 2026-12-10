@@ -22,6 +22,7 @@ import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.Vec3d;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
+import io.github.myrddraall.mcsingularity.transfer.ShipReach;
 import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.core.BlockPos;
@@ -262,8 +263,9 @@ public final class PadGridService implements IGridServiceProvider {
         }
         from.consumePulse(true);
         to.consumeReceivePulse();
-        var arrived = SpatialSwap.swap(levelFrom, min(areaFrom), from.getSpace(), levelTo, min(areaTo), to.getSpace(),
-                range);
+        var arrived = SpatialSwap.swap(levelFrom, min(areaFrom), from.getSpace(), ShipReach.of(levelFrom, from.getPos()),
+                levelTo, min(areaTo), to.getSpace(), ShipReach.of(levelTo, to.getPos()), range,
+                List.of(new SpatialSwap.Slot(levelFrom, from.getPos()), new SpatialSwap.Slot(levelTo, to.getPos())));
         TeleportSickness.apply(arrived);
         log("spatial swap", from, to, arrived);
         from.pay(costFrom);

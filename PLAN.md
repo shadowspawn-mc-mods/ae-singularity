@@ -362,11 +362,27 @@ Phase 6 status (branch `feature/phase-6-polish`):
 
 Open questions (to decide before starting):
 1. ~~Recipe~~: decided, see Recipe above (1 pad per craft).
-2. **Textures.** Simple placeholder pixel art made by me, in AE2's style, or art supplied by you?
-3. **Ponder.** In v1, or later?
+2. ~~Textures~~: decided, placeholder pixel art (see Textures above).
+3. ~~Ponder~~: decided, a later version.
 
 Status:
-- [ ] Open questions decided
+- [x] Open questions decided
+
+**Phase 7: Ship reach**
+
+A pad on an Aeronautics ship reaches outside the ship, and a world pad reaches into ships passing through its area: a crane arm's pad grabs items and blocks off the ground, two ships' pads grab off each other.
+
+- Entities (items, mobs, players) already worked: Sable keeps them in world coordinates, and the scan converts each one into the pad's grid (Phase 3). Now tested on moving ships.
+- Blocks (spatial): each cell of a pad's cube finds its block at the cell's centre in world space: the pad's own grid first, then the world, then any other ship there (Sable Companion's `runIncludingSubLevels`). An empty cell is the ship's when it is inside the ship's block bounds (its deck, its hold) and the world's when outside (decided 2026-12-10: blocks dropped from a crane arm land in the world; no "keep on my ship" toggle for now). Nothing is rotated: only the cell's centre point is converted, so on a tilted ship what it grabs comes out at a slant.
+- Each block is taken at most once (cells of a tilted cube can land on the same block), and the two pads never move.
+- Repeatable rigs: `/mcsdev testbed run <rig>` rebuilds a rig and plays its script (levers, buttons, waits), reporting PASS or FAIL for each check in chat and the log. `./gradlew runClient -PtestbedRun=<rig>` plays it on its own once the world loads.
+
+Phase 7 status (branch `feature/phase-7-reach`):
+- [x] `ShipReach` (cells across grids) and `SpatialSwap` taking each block once
+- [x] GameTest: a cube whose cells all land on one block takes it once (47 GameTests)
+- [x] Rig runner (`RigRun`), run command and `-PtestbedRun`
+- [x] Testbed rig "reach" (needs `-PwithShips`), driven by Create Sequenced Gearshifts: crane X (pad under its boom tip) swings 180° and takes a pile off a platform (blocks, a chest with items, loose items); pad W over crane Y's tip takes Y's cargo off the ship; Y swings under X and X takes Y's cargo (ship to ship). Its script passes.
+- [ ] Hand tested in the dev client
 
 ## Decisions
 
