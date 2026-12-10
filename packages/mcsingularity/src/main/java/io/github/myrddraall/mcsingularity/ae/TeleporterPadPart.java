@@ -77,6 +77,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     public static final IPartModel MODELS_LINKED = new PartModel(MODEL_BASE,
             MCSingularity.id("part/teleporter_pad_linked"));
 
+    /** The centre glow of a linked pad between scans. */
+    private static final float GLOW_IDLE = 0.35f;
+
     private final AppEngInternalInventory singularityInv = new AppEngInternalInventory(this, 1, 1,
             new SingularityFilter());
     private final AppEngInternalInventory modeInv = new AppEngInternalInventory(this, 1, 1, new ModeFilter());
@@ -104,6 +107,12 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private Box clientOutline;
     /** Client only: whether the pad shows its "linked" lights. */
     private boolean clientLinked;
+    /** Scans so far (not saved): each one tells clients to flash the centre glow. */
+    private int scans;
+    /** Client only: the last scan count seen (-1: none yet), when its flash started and how long it fades. */
+    private int clientScans = -1;
+    private long flashStart;
+    private int flashLength;
 
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
@@ -404,9 +413,14 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
     }
 
+    /** Called on every scan (and swap): starts the cooldown and flashes the centre glow on clients. */
     public void startCooldown(int ticks) {
         cooldown = ticks;
         cooldownMax = Math.max(1, ticks);
+        scans++;
+        if (getHost() != null) {
+            getHost().markForUpdate();
+        }
     }
 
     public int getCooldown() {
@@ -859,6 +873,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.writeVarInt(getRange());
         data.writeVarInt(getAreaDistance());
         data.writeBoolean(status == PadStatus.LINKED);
+        data.writeVarInt(scans);
+        data.writeVarInt(cooldownMax);
     }
 
     @Override
@@ -870,6 +886,13 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         boolean linked = data.readBoolean();
         changed |= linked != clientLinked;
         clientLinked = linked;
+        int scanCount = data.readVarInt();
+        int fade = data.readVarInt();
+        if (clientScans >= 0 && scanCount != clientScans && getLevel() != null) {
+            flashStart = getLevel().getGameTime();
+            flashLength = Math.max(1, fade);
+        }
+        clientScans = scanCount;
         var pos = getPos();
         var side = getSide();
         clientOutline = show && pos != null && side != null
@@ -994,6 +1017,28 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             return MODELS_LINKED;
         }
         return isPowered() ? MODELS_ON : MODELS_OFF;
+    }
+
+    /** Client only: how bright the centre glows, 0 to 1. Linked: a scan flashes it full, then it fades over the cooldown. */
+    public float getClientGlow(float partialTicks) {
+        if (!clientLinked || !isPowered() || getLevel() == null) {
+            return 0;
+        }
+        float t = getLevel().getGameTime() - flashStart + partialTicks;
+        float fade = flashLength > 0 ? Math.max(0, 1 - t / flashLength) : 0;
+        return GLOW_IDLE + (1 - GLOW_IDLE) * fade;
+    }
+
+    @Override
+    public boolean requireDynamicRender() {
+        return true;
+    }
+
+    @Override
+    @net.neoforged.api.distmarker.OnlyIn(net.neoforged.api.distmarker.Dist.CLIENT) // stripped on servers
+    public void renderDynamic(float partialTicks, com.mojang.blaze3d.vertex.PoseStack poseStack,
+            net.minecraft.client.renderer.MultiBufferSource buffers, int light, int overlay) {
+        io.github.myrddraall.mcsingularity.client.PadGlowRenderer.render(this, partialTicks, poseStack, buffers);
     }
 
     @Override

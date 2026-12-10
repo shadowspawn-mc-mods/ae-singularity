@@ -1,7 +1,6 @@
 {
   "textures": {
     "indicator": "ae2:part/monitor_sides_status_has_channel",
-    "glow": "mcsingularity:part/teleporter_pad_glow",
     "lights": "mcsingularity:part/teleporter_pad_lights"
   },
   "elements": [
@@ -44,27 +43,6 @@
         "down": {
           "texture": "#indicator",
           "tintindex": 1,
-          "neoforge_data": {
-            "block_light": 15,
-            "sky_light": 15
-          }
-        }
-      }
-    },
-    {
-      "from": [
-        4,
-        4,
-        0.98
-      ],
-      "to": [
-        12,
-        12,
-        0.98
-      ],
-      "faces": {
-        "north": {
-          "texture": "#glow",
           "neoforge_data": {
             "block_light": 15,
             "sky_light": 15
