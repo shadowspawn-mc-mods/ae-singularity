@@ -327,7 +327,7 @@ Everything that turns the working pad into something players can get, recognise 
   - a part model: a flat pad on the cable face, with a ring around the top;
   - status lights, like AE2's own parts: off, on, and linked;
   - an item model built from the same parts;
-  - 16×16 textures in AE2's style.
+  - 16×16 textures in AE2's style. Placeholder pixel art made in-house for now (decided 2026-12-10); the user may replace the PNGs later.
 - **Datagen.** NeoForge data providers generate:
   - the recipe;
   - the item model;
@@ -347,7 +347,7 @@ Everything that turns the working pad into something players can get, recognise 
   1. linking two pads with a singularity pair, then entities moving between them;
   2. a spatial swap.
   
-  This is the largest item, and the least needed. It comes last, and can move to a later version.
+  Moved to a later version (decided 2026-12-10): not in Phase 6.
 - Done when: in a fresh survival world with AE2 (plus Jade and JEI), a player can craft a pad, see what it is and its status without opening it, and read how to use it in JEI. The pad has its own look in the world and in the inventory.
 
 Open questions (to decide before starting):
