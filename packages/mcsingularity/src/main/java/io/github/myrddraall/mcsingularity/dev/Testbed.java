@@ -1274,6 +1274,7 @@ public final class Testbed {
         if (built > 0) {
             MCSingularity.LOGGER.info("Testbed: built {} rig(s) at {} {}", built, ORIGIN_X, ORIGIN_Z);
         }
+        clearOldMovingRigs(server.overworld());
         var auto = System.getProperty("mcsingularity.testbedRun", "");
         if (!auto.isBlank()) {
             // Once the world has settled and the player is in.
@@ -1349,6 +1350,35 @@ public final class Testbed {
     }
 
     /** Builds rigs that are new or out of date ({@code force}: all, or just {@code only}). */
+    /**
+     * Once per world: moving rigs used to be built past the stationary ones in every world; outside the
+     * {@link #MOVING_WORLD} world, clears what they left (blocks, ships, contraptions, carts, stands) once its chunks
+     * have loaded.
+     */
+    private static void clearOldMovingRigs(ServerLevel level) {
+        var data = data(level);
+        if (movingWorld(level) || data.tag.getBoolean("@movingCleared")) {
+            return;
+        }
+        int stationary = (int) RIGS.stream().filter(r -> !r.moving()).count();
+        int y = groundY(level);
+        int z = ORIGIN_Z + stationary * LANE; // where the first moving rig started
+        // Up to 16 lane slots of moving rigs; cranes reached 6 blocks north of their lane, east of the last rig's.
+        var from = new BlockPos(ORIGIN_X - 4, y, z - 2);
+        var to = new BlockPos(ORIGIN_X + 44, y + 14, z + 16 * LANE + 8);
+        var northFrom = new BlockPos(ORIGIN_X + 12, y, z - 6);
+        var northTo = new BlockPos(ORIGIN_X + 44, y + 14, z - 3);
+        var chunks = forceLoad(level, northFrom.offset(-16, 0, -8), to.offset(8, 0, 8));
+        new RigRun("cleanup").waitTicks(60).act("clear the old moving rigs", () -> {
+            clearRegion(level, from, to);
+            clearRegion(level, northFrom, northTo);
+            chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
+            data.tag.putBoolean("@movingCleared", true);
+            data.setDirty();
+            MCSingularity.LOGGER.info("Testbed: cleared the old moving rigs from {} to {}", from, to);
+        }).start(level.getServer());
+    }
+
     private static int build(ServerLevel level, String only, boolean force) {
         return build(level, only, force, null);
     }
