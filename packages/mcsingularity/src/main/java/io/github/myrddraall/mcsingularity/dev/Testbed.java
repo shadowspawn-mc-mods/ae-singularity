@@ -169,9 +169,10 @@ public final class Testbed {
             c.pad(c.padA(), AEItems.CELL_COMPONENT_4K);
             c.pad(c.padB(), AEItems.CELL_COMPONENT_4K);
         });
-        rig("boosted", 2, new String[] { "3 Wireless", "Boosters: area", "3 blocks up.", "Climb, step on" }, c -> {
+        rig("boosted", 3, new String[] { "3 Wireless", "Boosters: area", "3 blocks up.", "Climb, step on" }, c -> {
             var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
             a.getUpgrades().insertItem(0, AEItems.WIRELESS_BOOSTER.stack(3), false);
+            a.toggleShowArea();
             var level = c.level();
             level.setBlock(c.padA().above(3), Blocks.GLASS.defaultBlockState(), 3);
             for (int dy = 0; dy <= 3; dy++) {
@@ -231,7 +232,7 @@ public final class Testbed {
         });
         // Needs the ship mods: ./gradlew runClient -PwithShips. Glue the raft with Super Glue, then hold
         // right-click on the Physics Assembler and pull its lever: pad B is then on a Sable ship.
-        rig("ship", 1, new String[] { "Ship: glue the", "raft east, use", "the Physics", "Assembler" }, "sable", c -> {
+        rig("ship", 2, new String[] { "Ship: glue the", "raft east, use", "the Physics", "Assembler" }, "sable", c -> {
             var level = c.level();
             // Ground: pad A and a bridge ring, as in the Nether rig.
             c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
@@ -264,7 +265,7 @@ public final class Testbed {
             PartHelper.setPart(level, deck.east(4).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             var linkB = deck.east(4).above(2).south(2);
             bridgeRing(level, linkB);
-            c.pad(deck.east(2), AEItems.CELL_COMPONENT_1K);
+            c.pad(deck.east(2), AEItems.CELL_COMPONENT_1K).toggleShowArea();
             BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("simulated:physics_assembler"))
                     .ifPresent(b -> level.setBlock(deck.offset(6, 0, -2), b.defaultBlockState(), 3));
 

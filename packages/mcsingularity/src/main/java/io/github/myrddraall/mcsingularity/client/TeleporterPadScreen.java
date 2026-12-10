@@ -1,5 +1,7 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import appeng.client.gui.Icon;
+import appeng.client.gui.widgets.ToggleButton;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -38,6 +40,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     private final BlitterWidget[] partnerBackgrounds;
     private final RedstoneModeButton sendButton;
     private final RedstoneModeButton receiveButton;
+    private final ToggleButton areaButton;
     private final TooltipArea linkTooltip;
     private final TooltipArea areaTooltip;
     private final TooltipArea partnerAreaTooltip;
@@ -77,6 +80,9 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 menu::cycleSendMode));
         receiveButton = addToLeftToolbar(new RedstoneModeButton("gui.mcsingularity.receive",
                 () -> menu.receiveMode, menu::cycleReceiveMode));
+        areaButton = addToLeftToolbar(new ToggleButton(Icon.OVERLAY_ON, Icon.OVERLAY_OFF,
+                Component.translatable("gui.mcsingularity.area_outline"),
+                Component.translatable("gui.mcsingularity.area_outline.hint"), on -> menu.toggleShowArea()));
     }
 
     private BlitterWidget background(String widgetId, String imageId) {
@@ -122,6 +128,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         boolean redstone = menu.hasUpgrade(AEItems.REDSTONE_CARD);
         sendButton.setVisibility(redstone && menu.padMode != PadMode.RECEIVE_ONLY);
         receiveButton.setVisibility(redstone);
+        areaButton.setState(menu.showArea);
 
         setTextContent("mode_this", modeText(menu.padMode, menu.range));
         setTextContent("mode_other", modeText(menu.partnerPadMode, menu.partnerRange));

@@ -38,6 +38,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
 
     private static final String ACTION_CYCLE_SEND = "cycleSend";
     private static final String ACTION_CYCLE_RECEIVE = "cycleReceive";
+    private static final String ACTION_TOGGLE_AREA = "toggleArea";
 
     @GuiSync(10)
     public PadStatus status = PadStatus.OFFLINE;
@@ -95,6 +96,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public PadActivity partnerReceiveActivity = PadActivity.ACTIVE;
     @GuiSync(41)
     public PadStats partnerStats = PadStats.EMPTY;
+    @GuiSync(42)
+    public boolean showArea;
 
     /**
      * Copies of the partner's mode component and energy cell, for display only. Created in
@@ -106,6 +109,7 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
         super(TYPE, id, playerInventory, host);
         registerClientAction(ACTION_CYCLE_SEND, this::cycleSendMode);
         registerClientAction(ACTION_CYCLE_RECEIVE, this::cycleReceiveMode);
+        registerClientAction(ACTION_TOGGLE_AREA, this::toggleShowArea);
     }
 
     @Override
@@ -172,6 +176,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
             chargeRate = host.getChargeRate();
             sendActivity = host.getSendActivity();
             receiveActivity = host.getReceiveActivity();
+            showArea = host.isShowingArea();
+            host.syncOutline(); // a partner's range change reaches receive-only outlines here
 
             var partner = host.getPartner();
             hasPartner = partner != null;
@@ -208,6 +214,14 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
             sendClientAction(ACTION_CYCLE_RECEIVE);
         } else if (getHost() != null) {
             getHost().cycleReceiveMode();
+        }
+    }
+
+    public void toggleShowArea() {
+        if (isClientSide()) {
+            sendClientAction(ACTION_TOGGLE_AREA);
+        } else if (getHost() != null) {
+            getHost().toggleShowArea();
         }
     }
 

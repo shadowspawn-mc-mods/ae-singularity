@@ -52,6 +52,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -83,6 +84,13 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private boolean pendingPulse;
     private boolean pendingReceivePulse;
     private boolean lastPowered;
+    /** Draw the area's outline in the world (toggled from the screen). */
+    private boolean showArea;
+    /** What clients were last sent for the outline: shown, side length, offset. */
+    private int syncedOutline = -1;
+    /** Client only: the outline to draw, or null. */
+    @Nullable
+    private Box clientOutline;
 
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
@@ -650,6 +658,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             upgradesChanged();
             wakeUp();
         }
+        syncOutline();
     }
 
     /** Cells the energy slot takes: the base plus some per Capacity Card. */
@@ -728,6 +737,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         pendingPulse = data.getBoolean("pendingPulse");
         pendingReceivePulse = data.getBoolean("pendingReceivePulse");
         lastPowered = data.getBoolean("lastPowered");
+        showArea = data.getBoolean("showArea");
     }
 
     @Override
@@ -744,6 +754,81 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.putBoolean("pendingPulse", pendingPulse);
         data.putBoolean("pendingReceivePulse", pendingReceivePulse);
         data.putBoolean("lastPowered", lastPowered);
+        data.putBoolean("showArea", showArea);
+    }
+
+    // ---- Area outline --------------------------------------------------------------------------
+
+    public boolean isShowingArea() {
+        return showArea;
+    }
+
+    public void toggleShowArea() {
+        showArea = !showArea;
+        markForSave();
+        syncOutline();
+    }
+
+    /** Side length the outline shows: a receive-only pad takes its sender's. */
+    public int getOutlineRange() {
+        if (getPadMode() == PadMode.RECEIVE_ONLY) {
+            var partner = getPartner();
+            if (partner != null) {
+                return partner.getRange();
+            }
+        }
+        return getRange();
+    }
+
+    /** Sends the outline to clients when it has changed. */
+    public void syncOutline() {
+        if (isClientSide() || getHost() == null) {
+            return;
+        }
+        int packed = showArea ? (getOutlineRange() << 8) | (getAreaDistance() << 1) | 1 : 0;
+        if (packed != syncedOutline) {
+            syncedOutline = packed;
+            getHost().markForUpdate();
+        }
+    }
+
+    /** Client only: the outline to draw, in the pad's own block grid; null when off. */
+    @Nullable
+    public Box getClientOutline() {
+        return clientOutline;
+    }
+
+    @Override
+    public void writeToStream(RegistryFriendlyByteBuf data) {
+        super.writeToStream(data);
+        data.writeBoolean(showArea);
+        data.writeVarInt(getOutlineRange());
+        data.writeVarInt(getAreaDistance());
+    }
+
+    @Override
+    public boolean readFromStream(RegistryFriendlyByteBuf data) {
+        boolean changed = super.readFromStream(data);
+        boolean show = data.readBoolean();
+        int range = data.readVarInt();
+        int distance = data.readVarInt();
+        var pos = getPos();
+        var side = getSide();
+        clientOutline = show && pos != null && side != null
+                ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
+                        distance)
+                : null;
+        AreaOutlines.update(this);
+        return changed;
+    }
+
+    @Override
+    public void removeFromWorld() {
+        super.removeFromWorld();
+        if (isClientSide()) {
+            clientOutline = null;
+            AreaOutlines.update(this);
+        }
     }
 
     private static <E extends Enum<E>> E readEnum(Class<E> type, String name, E fallback) {

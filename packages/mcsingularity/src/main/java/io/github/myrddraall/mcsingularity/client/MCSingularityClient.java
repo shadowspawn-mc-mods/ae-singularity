@@ -24,6 +24,7 @@ public final class MCSingularityClient {
         NeoForge.EVENT_BUS.addListener(SicknessVisuals::onClientTick);
         NeoForge.EVENT_BUS.addListener(SicknessVisuals::onCameraAngles);
         NeoForge.EVENT_BUS.addListener(SicknessVisuals::onComputeFov);
+        NeoForge.EVENT_BUS.addListener(AreaOutlineRenderer::onRenderLevel);
         modBus.addListener(MCSingularityClient::registerGuiLayers);
         modBus.addListener(MCSingularityClient::registerClientExtensions);
         modBus.addListener(MCSingularityClient::registerScreens);
