@@ -68,7 +68,8 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         partnerEnergyBar = bar("partner_energy_bar", "energy_bar",
                 () -> percent(menu.partnerStoredEnergy, menu.partnerMaxEnergy), () -> 100);
 
-        // Over the link status under the singularity: the singularity's ID.
+        // Over the link status under the singularity (one or two short words): what the status means, and the
+        // singularity's ID.
         linkTooltip = new TooltipArea(60, 6);
         widgets.add("link_status_tooltip", linkTooltip);
         // Over each side's mode line ("Entity 3x3x3"): the area's size and offset.
@@ -149,7 +150,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         var id = menu.frequency == 0 ? Component.translatable("gui.mcsingularity.tt.cell.0")
                 : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
         var link = new ArrayList<Component>(List.of(Component.translatable("gui.mcsingularity.tt.link.title"),
-                status, line("link.id", id)));
+                status, line("status." + lower(menu.status)), line("link.id", id)));
         if (!menu.partnerDimension.isEmpty()) {
             var at = BlockPos.of(menu.partnerWhere);
             link.add(line(menu.status == PadStatus.PARTNER_IN_TRANSIT ? "link.last_at" : "link.at",

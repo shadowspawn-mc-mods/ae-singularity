@@ -337,7 +337,7 @@ public final class Testbed {
             level.setBlock(cubeB.west().north().above(), Blocks.LANTERN.defaultBlockState(), 3);
         });
         // Spatial overlap: two 3x3x3 pads 2 blocks apart share a column of their cubes (glass marks it), so both show
-        // "Areas interfere" and the button does nothing. Move pad B further east and they swap.
+        // "Blocked" and the button does nothing. Move pad B further east and they swap.
         rig("spatial_overlap", 1, new String[] { "Spatial overlap:", "cubes share the", "glass column, so", "no swap" }, c -> {
             var level = c.level();
             var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
