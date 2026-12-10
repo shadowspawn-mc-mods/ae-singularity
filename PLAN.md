@@ -357,7 +357,7 @@ Phase 6 status (branch `feature/phase-6-polish`):
 - [x] Jade (and The One Probe): through AE2's own `PartTooltips` API, so no Jade dependency. It shows the status label, its cause (except when linked), mode and range, cooldown left (s) and where the partner is. Dev client: `-PwithJade`.
 - [x] JEI: an information page on the pad (linking, entity, spatial, redstone, cards, energy). The JEI API is `compileOnly`; dev client: `-PwithJei`.
 - [x] Testbed rig "polish": a linked pair, a powered pad with no singularity, a pad with no cable, and a chest with one recipe's ingredients beside a crafting table.
-- [ ] Hand test: item tooltip (and Shift), JEI recipe and info page, crafting in survival.
+- [x] Hand tested in the dev client: model, ring and light states, flash on scan and on arrival, item tooltip (and Shift), JEI recipe and info page, crafting in survival.
 - Done when: in a fresh survival world with AE2 (plus Jade and JEI), a player can craft a pad, see what it is and its status without opening it, and read how to use it in JEI. The pad has its own look in the world and in the inventory.
 
 Open questions (to decide before starting):
