@@ -37,8 +37,9 @@ public final class AreaOutlineRenderer {
         for (var part : AreaOutlines.shown()) {
             var box = part.getClientOutline();
             var host = part.getHost();
-            if (box == null || host == null || !host.isInWorld() || host.getBlockEntity().isRemoved()
-                    || part.getLevel() != mc.level) {
+            // Not host.isInWorld(): AE2 only adds cable buses to the world on the server.
+            if (box == null || host == null || host.getBlockEntity().isRemoved()
+                    || host.getPart(part.getSide()) != part || part.getLevel() != mc.level) {
                 continue;
             }
             var pos = host.getBlockEntity().getBlockPos();
