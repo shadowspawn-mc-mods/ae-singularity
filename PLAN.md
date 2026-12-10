@@ -322,7 +322,7 @@ Everything that turns the working pad into something players can get, recognise 
   | Calculation Processor | ME Quantum Link Chamber | Calculation Processor |
   | ME Item Cell Housing | Glass Cable | Energy Acceptor (block or cable part) |
 
-  The housing stands for the pad's mode slot (AE2 has no spatial housing), the Energy Acceptor for its energy cell slot. It makes 1 pad. Test: a GameTest or unit test that the recipe loads and gives the pad.
+  The housing stands for the pad's mode slot (AE2 has no spatial housing), the Energy Acceptor for its energy cell slot. It makes 1 pad: the pad is meant to be expensive. Test: a GameTest or unit test that the recipe loads and gives the pad.
 - **Model and textures.** The pad stops borrowing AE2's Energy Acceptor model and gets its own:
   - a part model: a flat pad on the cable face, with a ring around the top;
   - status lights, like AE2's own parts: off, on, and linked;
@@ -351,7 +351,7 @@ Everything that turns the working pad into something players can get, recognise 
 - Done when: in a fresh survival world with AE2 (plus Jade and JEI), a player can craft a pad, see what it is and its status without opening it, and read how to use it in JEI. The pad has its own look in the world and in the inventory.
 
 Open questions (to decide before starting):
-1. ~~Recipe ingredients~~: decided, see Recipe above. Still to confirm: it makes 1 pad, or 2 (a pair)?
+1. ~~Recipe~~: decided, see Recipe above (1 pad per craft).
 2. **Textures.** Simple placeholder pixel art made by me, in AE2's style, or art supplied by you?
 3. **Ponder.** In v1, or later?
 
