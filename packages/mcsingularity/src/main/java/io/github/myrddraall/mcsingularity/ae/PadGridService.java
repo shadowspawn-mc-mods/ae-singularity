@@ -16,11 +16,15 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridServiceProvider;
 import io.github.myrddraall.mcsingularity.Config;
+import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.LinkMode;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
+import io.github.myrddraall.mcsingularity.core.Vec3d;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
+import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -64,8 +68,12 @@ public final class PadGridService implements IGridServiceProvider {
             pad.tickCooldown();
             pad.updateRedstone();
             // Not attached to a block (being placed or removed), or not a server pad: nothing to do.
-            if (pad.getServerLevel() == null || !pad.isOnline()) {
+            if (pad.getServerLevel() == null) {
                 pad.setStatus(PadStatus.OFFLINE);
+                continue;
+            }
+            if (!pad.isOnline()) {
+                pad.setStatus(offline(pad));
                 continue;
             }
             long freq = pad.getFrequency();
@@ -79,16 +87,47 @@ public final class PadGridService implements IGridServiceProvider {
         for (var entry : byFrequency.entrySet()) {
             var group = entry.getValue();
             // Copies of a pad (schematics, /clone) can put a third one on another grid: count them all.
-            if (group.size() > 2 || SingularityRegistry.liveCount(entry.getKey()) > 2) {
-                group.forEach(p -> p.setStatus(PadStatus.ERROR_FULL));
+            int count = Math.max(group.size(), SingularityRegistry.liveCount(entry.getKey()));
+            if (count > 2) {
+                group.forEach(p -> p.setStatus(PadStatus.ERROR_FULL, count));
             } else if (group.size() == 1) {
-                var pad = group.getFirst();
-                var partner = SingularityRegistry.partnerOf(pad);
-                pad.setStatus(partner == null ? PadStatus.PARTNER_MISSING
-                        : partner.state() == SingularityRegistry.State.IN_TRANSIT ? PadStatus.PARTNER_IN_TRANSIT
-                        : PadStatus.PARTNER_OFF_NETWORK);
+                partnerStatus(group.getFirst());
             } else {
                 tickPair(group.get(0), group.get(1));
+            }
+        }
+    }
+
+    /** Why an online check failed: the network is starting, has no power, or has no channel for the pad. */
+    private static PadStatus offline(TeleporterPadPart pad) {
+        var node = pad.getMainNode().getNode();
+        if (node == null) {
+            return PadStatus.OFFLINE;
+        }
+        if (!node.hasGridBooted()) {
+            return PadStatus.BOOTING;
+        }
+        if (!node.isPowered()) {
+            return PadStatus.NO_POWER;
+        }
+        return node.meetsChannelRequirements() ? PadStatus.OFFLINE : PadStatus.NO_CHANNEL;
+    }
+
+    /** A pad whose partner is not online on this grid: where the partner is instead. */
+    private void partnerStatus(TeleporterPadPart pad) {
+        var end = SingularityRegistry.partnerOf(pad);
+        if (end == null) {
+            pad.setStatus(PadStatus.PARTNER_MISSING);
+        } else if (end.state() == SingularityRegistry.State.IN_TRANSIT) {
+            pad.setStatus(PadStatus.PARTNER_IN_TRANSIT);
+        } else {
+            var live = SingularityRegistry.livePad(end.id());
+            if (live == null) {
+                pad.setStatus(PadStatus.PARTNER_UNLOADED);
+            } else if (pads.contains(live)) {
+                pad.setStatus(PadStatus.PARTNER_OFFLINE, live.getStatus().ordinal());
+            } else {
+                pad.setStatus(PadStatus.PARTNER_OFF_NETWORK);
             }
         }
     }
@@ -103,7 +142,8 @@ public final class PadGridService implements IGridServiceProvider {
     private void tickPair(TeleporterPadPart a, TeleporterPadPart b) {
         var levelA = a.getServerLevel();
         var levelB = b.getServerLevel();
-        if (levelA == null || levelB == null) {
+        // An earlier pair's spatial swap this tick can move a pad off the grid.
+        if (levelA == null || levelB == null || !pads.contains(a) || !pads.contains(b)) {
             return;
         }
         // The pads may be in different dimensions: a grid can span them through a Quantum Network
@@ -133,10 +173,104 @@ public final class PadGridService implements IGridServiceProvider {
                     trySend(b, a);
                 }
             }
-            // Spatial swap is Phase 5. Until then a spatial pair does nothing.
-            case SPATIAL_TWOWAY, NONE -> {
+            case SPATIAL_TWOWAY -> {
+                int causes = interference(a, b);
+                if (causes != 0) {
+                    a.setStatus(PadStatus.INTERFERENCE, causes);
+                    b.setStatus(PadStatus.INTERFERENCE, swapSides(causes));
+                } else if (!trySpatial(a, b)) {
+                    trySpatial(b, a);
+                }
+            }
+            case NONE -> {
             }
         }
+    }
+
+    /**
+     * Spatial interference, as {@code PadStatus.INTERFERE_*} bits from {@code a}'s point of view (0: none): in one
+     * level, the two swap areas overlap, {@code a} is in {@code b}'s area, or {@code b} is in {@code a}'s.
+     */
+    private static int interference(TeleporterPadPart a, TeleporterPadPart b) {
+        if (a.getServerLevel() != b.getServerLevel()) {
+            return 0;
+        }
+        int range = Math.min(a.getRange(), b.getRange());
+        var areaA = a.getArea(range);
+        var areaB = b.getArea(range);
+        if (areaA == null || areaB == null) {
+            return 0;
+        }
+        int causes = 0;
+        if (SpatialSwap.overlaps(min(areaA), min(areaB), range)) {
+            causes |= PadStatus.INTERFERE_OVERLAP;
+        }
+        if (holds(areaB, a)) {
+            causes |= PadStatus.INTERFERE_SELF_IN_PARTNER_AREA;
+        }
+        if (holds(areaA, b)) {
+            causes |= PadStatus.INTERFERE_PARTNER_IN_SELF_AREA;
+        }
+        return causes;
+    }
+
+    /** The same causes from the partner's point of view. */
+    private static int swapSides(int causes) {
+        int self = causes & PadStatus.INTERFERE_SELF_IN_PARTNER_AREA;
+        int partner = causes & PadStatus.INTERFERE_PARTNER_IN_SELF_AREA;
+        return causes & PadStatus.INTERFERE_OVERLAP | (self != 0 ? PadStatus.INTERFERE_PARTNER_IN_SELF_AREA : 0)
+                | (partner != 0 ? PadStatus.INTERFERE_SELF_IN_PARTNER_AREA : 0);
+    }
+
+    private static boolean holds(Box area, TeleporterPadPart pad) {
+        var pos = pad.getPos();
+        return pos != null && area.contains(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+    }
+
+    private static BlockPos min(Box area) {
+        return BlockPos.containing(area.minX(), area.minY(), area.minZ());
+    }
+
+    /**
+     * Spatial: when {@code from} is ready to send (cooldown over, send mode met) and {@code to} can receive, the two
+     * areas swap blocks, block entities and entities. The cube is the smaller pad's. Each pad pays the swap cost for
+     * it and both take the spatial cooldown. Other pads in the areas move with their blocks. If either cannot pay, nothing moves: {@code from}
+     * takes the scan cooldown.
+     *
+     * @return whether {@code from} was ready, so its partner does not also try this tick
+     */
+    private boolean trySpatial(TeleporterPadPart from, TeleporterPadPart to) {
+        if (!from.canSend()) {
+            return false;
+        }
+        int range = Math.min(from.getRange(), to.getRange());
+        var areaFrom = from.getArea(range);
+        var areaTo = to.getArea(range);
+        if (areaFrom == null || areaTo == null) {
+            return true;
+        }
+        var levelFrom = from.getServerLevel();
+        var levelTo = to.getServerLevel();
+        var costs = costs();
+        int perBlock = Config.SPATIAL_SWAP_COST.get();
+        long costFrom = LinkRules.swapCost(costs, perBlock, side(from), range);
+        long costTo = LinkRules.swapCost(costs, perBlock, side(to), range);
+        if (!to.canReceive() || !from.canPay(costFrom) || !to.canPay(costTo)) {
+            from.consumePulse(false);
+            from.startCooldown(cooldown(Config.SCAN_COOLDOWN.get(), from));
+            return true;
+        }
+        from.consumePulse(true);
+        to.consumeReceivePulse();
+        var arrived = SpatialSwap.swap(levelFrom, min(areaFrom), from.getSpace(), levelTo, min(areaTo), to.getSpace(),
+                range);
+        TeleportSickness.apply(arrived);
+        log("spatial swap", from, to, arrived);
+        from.pay(costFrom);
+        to.pay(costTo);
+        from.startCooldown(cooldown(Config.SPATIAL_COOLDOWN.get(), from));
+        to.startCooldown(cooldown(Config.SPATIAL_COOLDOWN.get(), to));
+        return true;
     }
 
     /**

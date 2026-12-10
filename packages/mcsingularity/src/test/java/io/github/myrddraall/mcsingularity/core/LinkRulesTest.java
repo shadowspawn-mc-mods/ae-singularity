@@ -110,4 +110,14 @@ class LinkRulesTest {
         // 4 Acceleration (+100%) and 2 Energy (-30%): 1 + 1.0 - 0.3 = 170%, as the tooltip shows it.
         assertArrayEquals(new long[] { 204, 40 }, LinkRules.transferCosts(COSTS, side(1, 4, 2), true, side(1, 0, 0), false));
     }
+
+    @Test
+    void swapCostIsPerBlockOverTheCubeWithCards() {
+        // 3x3x3 at exponent 1: 27 blocks x 100 = 2700; 4 Acceleration and 2 Energy make it 170%.
+        var linear = new LinkRules.Costs(1, 1, 1, 1.0, 0.25, 0.15);
+        assertEquals(2700, LinkRules.swapCost(linear, 100, side(3, 0, 0), 3));
+        assertEquals(4590, LinkRules.swapCost(linear, 100, side(3, 4, 2), 3));
+        // The cube given is used, not the pad's own range: a range-5 pad swapping a 1x1x1 cube.
+        assertEquals(100, LinkRules.swapCost(linear, 100, side(5, 0, 0), 1));
+    }
 }

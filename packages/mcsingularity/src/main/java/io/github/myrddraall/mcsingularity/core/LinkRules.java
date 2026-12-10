@@ -47,6 +47,14 @@ public final class LinkRules {
     }
 
     /**
+     * What a pad pays for a spatial swap of a cube of side {@code range} (the smaller pad's):
+     * {@code perBlock} from the config, raised by its Acceleration Cards, cut by its Energy Cards.
+     */
+    public static long swapCost(Costs costs, int perBlock, Side pad, int range) {
+        return cost(perBlock, range, costs.exponent(), costs.sending(pad));
+    }
+
+    /**
      * What each pad pays for a teleport after their scans, {@code [a, b]}, scans not included.
      * A pad whose scan found something pays the send cost for its own area (raised by its
      * Acceleration Cards); a pad that gets arrivals pays the receive cost for the sender's area.

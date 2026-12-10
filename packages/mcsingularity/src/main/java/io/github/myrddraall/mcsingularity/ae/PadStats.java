@@ -17,7 +17,8 @@ public record PadStats(double[] v) implements PacketWritable {
             CAPACITY = 17, EQUAL_DISTRIBUTION = 18, SCAN_BASE = 19, SCAN = 20, SEND_BASE = 21, SEND = 22,
             SCAN_COST = 23, SEND_COST = 24, RECEIVE_COST = 25, SCAN_COST_BASE = 26, SEND_COST_BASE = 27,
             RECEIVE_COST_BASE = 28, SPEED_PERCENT = 29, ENERGY_PERCENT = 30, COOLDOWN_PERCENT = 31, UNIT_RATE = 32, MAX_RATE = 33,
-            AREA_DISTANCE = 34, COUNT = 35;
+            AREA_DISTANCE = 34, SWAP_COST = 35, SWAP_COST_BASE = 36, SWAP = 37, SWAP_BASE = 38,
+            COUNT = 39;
 
     public static final PadStats EMPTY = new PadStats(new double[COUNT]);
 
@@ -96,6 +97,11 @@ public record PadStats(double[] v) implements PacketWritable {
     public int sendCooldown() { return (int) v[SEND]; }
     public long scanCost() { return (long) v[SCAN_COST]; }
     public long sendCost() { return (long) v[SEND_COST]; }
+    /** Spatial swap: this pad's cost and cooldown, for the cube it would swap with its partner. */
+    public long swapCost() { return (long) v[SWAP_COST]; }
+    public long swapCostBase() { return (long) v[SWAP_COST_BASE]; }
+    public int swapCooldown() { return (int) v[SWAP]; }
+    public int swapCooldownBase() { return (int) v[SWAP_BASE]; }
     public long receiveCost() { return (long) v[RECEIVE_COST]; }
     public long scanCostBase() { return (long) v[SCAN_COST_BASE]; }
     public long sendCostBase() { return (long) v[SEND_COST_BASE]; }
@@ -146,6 +152,9 @@ public record PadStats(double[] v) implements PacketWritable {
         }
         public Builder rates(double unit, double max) {
             return set(UNIT_RATE, unit).set(MAX_RATE, max);
+        }
+        public Builder swap(long cost, long costBase, int cooldownBase, int cooldown) {
+            return set(SWAP_COST, cost).set(SWAP_COST_BASE, costBase).set(SWAP_BASE, cooldownBase).set(SWAP, cooldown);
         }
         public Builder area(int distance) {
             return set(AREA_DISTANCE, distance);

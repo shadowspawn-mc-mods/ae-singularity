@@ -98,6 +98,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
+    /** What exactly is wrong, for statuses that need it (see {@link PadStatus}). */
+    private int statusDetail;
     private int cooldownMax = 1;
     @Nullable
     private TeleporterPadPart partner;
@@ -410,9 +412,18 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         return status;
     }
 
+    public int getStatusDetail() {
+        return statusDetail;
+    }
+
     public void setStatus(PadStatus status) {
+        setStatus(status, 0);
+    }
+
+    public void setStatus(PadStatus status, int detail) {
         this.status = status;
-        if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE) {
+        this.statusDetail = detail;
+        if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE && status != PadStatus.INTERFERENCE) {
             partner = null;
         }
     }
@@ -569,6 +580,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
                     LinkRules.scanCost(costs, plain),
                     LinkRules.transferCosts(costs, plain, true, plain, false)[0],
                     LinkRules.transferCosts(costs, sender, true, plain, false)[1]);
+            int swapRange = partner != null ? Math.min(getRange(), partner.getRange()) : getRange();
+            int swapCooldown = Config.SPATIAL_COOLDOWN.get();
+            b.swap(LinkRules.swapCost(costs, Config.SPATIAL_SWAP_COST.get(), me, swapRange),
+                    LinkRules.swapCost(costs, Config.SPATIAL_SWAP_COST.get(), plain, swapRange),
+                    swapCooldown, PadGridService.cooldown(swapCooldown, this));
             b.percents((int) Math.round(accel * Config.SPEED_CARD_COST_INCREASE.get() * 100),
                     (int) Math.round(Math.min(1, energyCards * Config.ENERGY_CARD_DISCOUNT.get()) * 100),
                     (int) Math.round(Math.min(1, accel * Config.COOLDOWN_REDUCTION_PER_CARD.get()) * 100));

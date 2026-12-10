@@ -19,6 +19,9 @@ import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.commands.CommandSourceStack;
@@ -38,7 +41,14 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
+import dev.ryanhcode.sable.companion.math.BoundingBox3d;
+import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -204,11 +214,12 @@ public final class Testbed {
                 for (int dz = -2; dz <= 3; dz++) {
                     for (int dy = -1; dy <= 5; dy++) {
                         boolean shell = dy == -1 || dy == 5 || dx == -2 || dx == LENGTH + 1 || dz == -2 || dz == 3;
-                        nether.setBlock(base.offset(dx, dy, dz), (dy == -1 ? Blocks.SMOOTH_STONE
-                                : shell ? Blocks.GLASS : Blocks.AIR).defaultBlockState(), 3);
+                        replace(nether, base.offset(dx, dy, dz), (dy == -1 ? Blocks.SMOOTH_STONE
+                                : shell ? Blocks.GLASS : Blocks.AIR).defaultBlockState());
                     }
                 }
             }
+            clearItems(nether, AABB.encapsulatingFullBlocks(base.offset(-2, -1, -2), base.offset(LENGTH + 1, 5, 3)));
             nether.setBlock(base, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
             for (int dx = 1; dx < LENGTH; dx++) {
                 PartHelper.setPart(nether, base.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
@@ -247,9 +258,9 @@ public final class Testbed {
             var raft = c.at(LENGTH + 3);
             for (int dx = -1; dx <= 7; dx++) {
                 for (int dz = -2; dz <= 3; dz++) {
-                    level.setBlock(raft.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    replace(level, raft.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
                     for (int dy = 0; dy <= 5; dy++) {
-                        level.setBlock(raft.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                        replace(level, raft.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
                     }
                 }
             }
@@ -292,7 +303,7 @@ public final class Testbed {
                 PartHelper.setPart(level, c.padB().south(1).above(dy), null, null,
                         AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
                 if (dy > 0) {
-                    level.setBlock(lift.above(dy), Blocks.AIR.defaultBlockState(), 3);
+                    replace(level, lift.above(dy), Blocks.AIR.defaultBlockState());
                 }
             }
             PartHelper.setPart(level, lift, null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
@@ -306,6 +317,150 @@ public final class Testbed {
             level.setBlock(lift.below().east(2), create("creative_motor", "facing", "west"), 3);
             level.setBlock(lift.east(), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), 3);
         });
+        // Spatial: both pads swap 3x3x3 cubes. Pad A swaps on its button; pad B never starts one. v2: a loose pad.
+        rig("spatial", 2, new String[] { "Spatial 3x3x3:", "press button to", "swap the cubes", "above the pads" }, c -> {
+            var level = c.level();
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            var b = c.pad(c.padB(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            for (var pad : new TeleporterPadPart[] { a, b }) {
+                pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            }
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            c.button(c.padA());
+            // Cube A: a chest with diamonds on stone bricks, glass and a fence. Cube B: hay and a lantern.
+            var cubeA = c.padA().above();
+            level.setBlock(cubeA.west().south(), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            level.setBlock(cubeA.west().south().above(), Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(cubeA.west().south().above()) instanceof ChestBlockEntity chest) {
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 12));
+            }
+            level.setBlock(cubeA.east().south(), Blocks.GLASS.defaultBlockState(), 3);
+            level.setBlock(cubeA.east().north(), Blocks.OAK_FENCE.defaultBlockState(), 3);
+            // A loose pad (not the pair) rides along with cube A.
+            PartHelper.setPart(level, cubeA.east(), Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
+            var cubeB = c.padB().above();
+            level.setBlock(cubeB.east().south(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(cubeB.west().north(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(cubeB.west().north().above(), Blocks.LANTERN.defaultBlockState(), 3);
+        });
+        // Spatial overlap: two 3x3x3 pads 2 blocks apart share a column of their cubes (glass marks it), so both show
+        // "Blocked" and the button does nothing. Move pad B further east and they swap.
+        rig("spatial_overlap", 1, new String[] { "Spatial overlap:", "cubes share the", "glass column, so", "no swap" }, c -> {
+            var level = c.level();
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            var b = c.pad(c.at(4), AEItems.SPATIAL_16_CELL_COMPONENT);
+            for (var pad : new TeleporterPadPart[] { a, b }) {
+                pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            }
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            c.button(c.padA());
+            for (int dy = 1; dy <= 3; dy++) {
+                level.setBlock(c.at(3).above(dy).south(), Blocks.GLASS.defaultBlockState(), 3);
+            }
+            level.setBlock(c.padA().above().west(), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            level.setBlock(c.at(4).above().east(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+        });
+        // Swivel ship (needs -PwithShips): a glued platform with pad B on a Simulated swivel bearing lying on its side,
+        // so the ship tilts. Pad A on the lane swaps 3x3x3 cubes with it on its button. The drive is east of the lane:
+        // a creative motor at 2 RPM, a clutch (lever on: stopped) and a gearshift (lever: reverse), up a shaft to the
+        // bearing's cog. The first turn assembles the ship; stopping holds its angle (the bearing locks unpowered).
+        rig("swivel_ship", 3, new String[] { "Swivel ship:", "east levers turn", "it (low: go/stop", "high: reverse)" }, "simulated", c -> {
+            var level = c.level();
+            // Lane: pad A swaps on its button, a bridge ring links the lane's grid to the ship's.
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            a.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            a.toggleShowArea();
+            c.button(c.padA());
+            var cubeA = c.padA().above();
+            level.setBlock(cubeA.west().south(), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            level.setBlock(cubeA.west().south().above(), Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(cubeA.west().south().above()) instanceof ChestBlockEntity chest) {
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 12));
+            }
+            level.setBlock(cubeA.east().north(), Blocks.OAK_FENCE.defaultBlockState(), 3);
+            var linkA = c.at(5).above(2).south(2);
+            PartHelper.setPart(level, c.at(5).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(level, c.at(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            bridgeRing(level, linkA);
+
+            // East of the lane, clear of it while the ship turns: r is the ground under the bearing's axis.
+            var r = c.at(LENGTH + 10);
+            int h = 6; // axis height: the platform reaches 5 blocks from it
+            removeShips(level, AABB.encapsulatingFullBlocks(r.offset(-6, -1, -5), r.offset(6, h + 6, 3)).inflate(8));
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dz = -5; dz <= 3; dz++) {
+                    replace(level, r.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
+                    for (int dy = 0; dy <= h + 6; dy++) {
+                        replace(level, r.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+            clearItems(level, AABB.encapsulatingFullBlocks(r.offset(-6, -1, -5), r.offset(6, h + 6, 3)));
+            var axis = r.above(h);
+            // Platform: planks x -3..3, z -1..2 south of the bearing, which faces it from the north.
+            for (int dx = -3; dx <= 3; dx++) {
+                for (int dz = -1; dz <= 2; dz++) {
+                    level.setBlock(axis.offset(dx, 0, dz), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+                }
+            }
+            var deck = axis.above();
+            level.setBlock(deck.west(3), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+            for (int dx = -2; dx <= 2; dx++) {
+                PartHelper.setPart(level, deck.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            }
+            PartHelper.setPart(level, deck.east(2).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(level, deck.east(2).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            var linkB = deck.east(2).above(2).south(2);
+            bridgeRing(level, linkB);
+            var padB = deck.west(1);
+            var b = c.pad(padB, AEItems.SPATIAL_16_CELL_COMPONENT);
+            b.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            b.toggleShowArea();
+            // Pad B's cube: hay and glass on the cable row, so glue joins them to the ship (glue only joins
+            // blocks that touch another glued block; a floating one stays behind).
+            var cubeB = padB.above();
+            level.setBlock(cubeB.west(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(cubeB.east(), Blocks.GLASS.defaultBlockState(), 3);
+            level.setBlock(cubeB.east().above(), Blocks.GLASS.defaultBlockState(), 3);
+            glue(level, axis.offset(-3, 0, -1), axis.offset(3, 4, 2));
+
+            // Bearing on its side (axis north-south), its cog turned by the cogwheel east of it.
+            var bearing = axis.north(2);
+            level.setBlock(bearing, modBlock("simulated", "swivel_bearing", "facing", "south"), 3);
+            level.setBlock(bearing.east(), create("cogwheel", "axis", "z"), 3);
+            // Drive: gearbox north of the cogwheel, fed by a shaft from the motor on the ground.
+            var column = bearing.east().north();
+            level.setBlock(column, create("gearbox", "axis", "x"), 3);
+            level.setBlock(column.atY(r.getY()), create("creative_motor", "facing", "up"), 3);
+            scrollValue(level, column.atY(r.getY()), 2);
+            level.setBlock(column.atY(r.getY() + 1), create("clutch", "axis", "y", "powered", "true"), 3);
+            level.setBlock(column.atY(r.getY() + 2), create("shaft", "axis", "y"), 3);
+            level.setBlock(column.atY(r.getY() + 3), create("gearshift", "axis", "y"), 3);
+            for (int y = r.getY() + 4; y < column.getY(); y++) {
+                level.setBlock(column.atY(y), create("shaft", "axis", "y"), 3);
+            }
+            // Levers on the west side: the low one starts on, so nothing turns until it is flipped.
+            level.setBlock(column.atY(r.getY() + 1).west(), Blocks.LEVER.defaultBlockState()
+                    .setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.WEST)
+                    .setValue(BlockStateProperties.POWERED, true), 3);
+            level.setBlock(column.atY(r.getY() + 3).west(), Blocks.LEVER.defaultBlockState()
+                    .setValue(LeverBlock.FACE, AttachFace.WALL).setValue(LeverBlock.FACING, Direction.WEST), 3);
+
+            var server = level.getServer();
+            server.tell(new TickTask(server.getTickCount() + 10, () -> {
+                var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
+                QuantumBridgeBlockEntity.assignFrequency(singularity);
+                for (var link : new BlockPos[] { linkA, linkB }) {
+                    if (level.getBlockEntity(link) instanceof QuantumBridgeBlockEntity core) {
+                        core.getExposedInventoryForSide(Direction.SOUTH).addItems(singularity.copy());
+                    }
+                }
+            }));
+        });
     }
 
     private Testbed() {
@@ -313,7 +468,12 @@ public final class Testbed {
 
     /** A Create block with the given properties (name, value, ...); air if Create is missing. */
     private static BlockState create(String name, String... properties) {
-        var block = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.fromNamespaceAndPath("create", name));
+        return modBlock("create", name, properties);
+    }
+
+    /** A block from another mod with the given properties (name, value, ...); air if the mod is missing. */
+    private static BlockState modBlock(String mod, String name, String... properties) {
+        var block = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.fromNamespaceAndPath(mod, name));
         if (block.isEmpty()) {
             return Blocks.AIR.defaultBlockState();
         }
@@ -328,6 +488,73 @@ public final class Testbed {
         @SuppressWarnings("unchecked")
         var property = (Property<T>) state.getBlock().getStateDefinition().getProperty(name);
         return property == null ? state : property.getValue(value).map(v -> state.setValue(property, v)).orElse(state);
+    }
+
+    /**
+     * Create Super Glue over the blocks from {@code from} to {@code to}, replacing any glue already there (a
+     * rebuild). Create is only on the runtime classpath, so the entity is made by reflection.
+     */
+    private static void glue(ServerLevel level, BlockPos from, BlockPos to) {
+        try {
+            var type = Class.forName("com.simibubi.create.content.contraptions.glue.SuperGlueEntity");
+            var box = AABB.encapsulatingFullBlocks(from, to);
+            for (var old : level.getEntitiesOfClass(Entity.class, box.inflate(8), type::isInstance)) {
+                old.discard();
+            }
+            level.addFreshEntity((Entity) type.getConstructor(Level.class, AABB.class).newInstance(level, box));
+        } catch (ReflectiveOperationException e) {
+            MCSingularity.LOGGER.warn("Testbed: could not glue {} to {}", from, to, e);
+        }
+    }
+
+    /**
+     * Removes every Sable ship (sub-level) whose bounds meet {@code area}, as {@code /sable sub_level remove} does, so a
+     * rebuilt rig does not overlap the ship assembled from its last build. Sable is only on the runtime classpath, so
+     * this goes through reflection; without it there is nothing to remove. Only loaded ships are found: when the
+     * server starts, the rig's chunks (and the ships in them) are not loaded yet, so rebuild it from nearby.
+     */
+    private static void removeShips(ServerLevel level, AABB area) {
+        try {
+            var containerType = Class.forName("dev.ryanhcode.sable.api.sublevel.SubLevelContainer");
+            var container = containerType.getMethod("getContainer", ServerLevel.class).invoke(null, level);
+            if (container == null) {
+                return;
+            }
+            var subLevelType = Class.forName("dev.ryanhcode.sable.sublevel.SubLevel");
+            var reasonType = Class.forName("dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason");
+            var removed = reasonType.getField("REMOVED").get(null);
+            var bounds = subLevelType.getMethod("boundingBox");
+            var remove = containerType.getMethod("removeSubLevel", subLevelType, reasonType);
+            var box = new BoundingBox3d(area);
+            var ships = List.copyOf((List<?>) containerType.getMethod("getAllSubLevels").invoke(container));
+            int count = 0;
+            for (var ship : ships) {
+                if (((BoundingBox3dc) bounds.invoke(ship)).intersects(box)) {
+                    remove.invoke(container, ship, removed);
+                    count++;
+                }
+            }
+            MCSingularity.LOGGER.info("Testbed: removed {} of {} loaded ship(s) in {}", count, ships.size(), area);
+            for (var player : level.players()) {
+                if (count > 0 && area.inflate(64).contains(player.position())) {
+                    player.sendSystemMessage(Component.literal("Testbed: removed " + count + " old ship(s)"));
+                }
+            }
+        } catch (ClassNotFoundException e) {
+            // No Sable: no ships.
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            MCSingularity.LOGGER.warn("Testbed: could not remove ships in {}", area, e);
+        }
+    }
+
+    /** Sets a Create kinetic block's scroll value (a creative motor's RPM) before its network first ticks. */
+    private static void scrollValue(ServerLevel level, BlockPos pos, int value) {
+        var be = level.getBlockEntity(pos);
+        if (be != null) {
+            var tag = be.saveWithoutMetadata(level.registryAccess());
+            tag.putInt("ScrollValue", value);
+            be.loadWithComponents(tag, level.registryAccess());
+        }
     }
 
     /** A Quantum Network Bridge: a link chamber with 8 rings around it in the x-y plane. */
@@ -456,12 +683,31 @@ public final class Testbed {
     private static void clear(ServerLevel level, BlockPos start) {
         for (int dx = -2; dx <= LENGTH + 1; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
-                level.setBlock(start.offset(dx, -1, dz), (dz == -2 ? Blocks.POLISHED_ANDESITE
-                        : Blocks.SMOOTH_STONE).defaultBlockState(), 3);
+                replace(level, start.offset(dx, -1, dz), (dz == -2 ? Blocks.POLISHED_ANDESITE
+                        : Blocks.SMOOTH_STONE).defaultBlockState());
                 for (int dy = 0; dy < 5; dy++) {
-                    level.setBlock(start.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                    replace(level, start.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
                 }
             }
+        }
+        clearItems(level, AABB.encapsulatingFullBlocks(start.offset(-2, -1, -2), start.offset(LENGTH + 1, 4, 2)));
+    }
+
+    /**
+     * Replaces a block without drops or neighbour updates, as a rebuild clears whole volumes. The block entity goes
+     * first: AE2 drops a block entity's contents whenever its block is replaced (Create moves blocks the same way).
+     */
+    private static void replace(ServerLevel level, BlockPos pos, BlockState state) {
+        if (level.getBlockEntity(pos) != null) {
+            level.removeBlockEntity(pos);
+        }
+        level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+    }
+
+    /** Removes dropped items in a cleared volume (left by an older build, or by blocks around it). */
+    private static void clearItems(ServerLevel level, AABB area) {
+        for (var item : level.getEntitiesOfClass(ItemEntity.class, area.inflate(2))) {
+            item.discard();
         }
     }
 

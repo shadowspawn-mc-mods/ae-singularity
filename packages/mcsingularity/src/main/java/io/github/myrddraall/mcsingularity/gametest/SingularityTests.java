@@ -127,6 +127,17 @@ public final class SingularityTests {
         });
     }
 
+    /** A pad on cable with no energy source says the network has no power. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void unpoweredNetworkSaysNoPower(GameTestHelper helper) {
+        for (int x = 1; x <= 3; x++) {
+            PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, 2)), null, null,
+                    AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+        }
+        var a = pad(helper, 2, 2, 905L);
+        helper.succeedWhen(() -> helper.assertTrue(a.getStatus() == PadStatus.NO_POWER, "a: " + a.getStatus()));
+    }
+
     // ---- helpers -------------------------------------------------------------------------------
 
     /** A creative energy cell at x=0 and cable along x=1..length, at the given z. */

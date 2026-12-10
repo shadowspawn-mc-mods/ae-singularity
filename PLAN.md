@@ -283,7 +283,7 @@ Phase 3 status (branch `feature/phase-3-ships`):
 Status:
 - [x] `SingularityRegistry` (SavedData): each end of a pair is a pad holding the singularity, known by an id in the pad's NBT, so a pad a contraption carries off and puts down elsewhere is the same end. It keeps dimension, block position, world position (on ships too) and state (placed / in transit). Placed pads refresh their record every second.
 - [x] Telling the ways a pad leaves apart, one tick later: its chunk unloaded (still placed there), its singularity dropped as an item or was taken out (the end is gone), or neither: the block is gone, so a contraption took it (in transit). Create removes the block entity before the block, so AE2 drops nothing.
-- [x] Statuses: "Partner not in a pad", "Partner not on network" (another grid or an unloaded chunk) and "Partner in transit". The link tooltip shows where the partner is, or was last.
+- [x] Statuses: "No partner", "Off network" (another grid), "Unloaded" (its chunk) and "In transit". The link tooltip shows where the partner is, or was last.
 - [x] A third pad with the pair anywhere, on any grid, puts all of them in `ERROR_FULL`.
 - [x] Debug command `/mcsingularity singularities [id]`
 - [x] GameTests (36): a pad moved the way Create does it re-links and its record moves; breaking a pad leaves the partner missing; a partner on another grid is off the network; a copy on another grid is `ERROR_FULL`. GameTests now start from a fresh world each run (`run-gametest/`), so saved data never carries over.
@@ -296,6 +296,19 @@ Status:
 - Block entities move with their NBT. Respect AE2's spatial blacklist tag, plus our own `mcsingularity:spatial_immovable` tag. Never move bedrock or blocks that can't be broken.
 - Study AE2's spatial IO and storage-cell code for how it moves regions safely (neighbour updates, lighting, ticking, chunk loading). Reuse its approach, not its internals.
 - Done when: a 3×3×3 spatial swap between ground and a rotated Aeronautics ship moves blocks, a chest with its contents, and a player intact
+
+Status:
+- [x] Trigger: spatial pads use the same send and receive modes as entity pads. A pad that is ready to send (cooldown over, send mode met) starts the swap if its partner can receive. Without a Redstone Card ("always") the areas swap back and forth every cooldown.
+- [x] `SpatialSwap`: captures both cubes, removes block entities before their blocks (nothing drops), places every block without neighbour updates, loads the saved data into the new block entities, then fits shapes and updates neighbours once everything is in place. Entities move last, through the entity transfer. Each cube is in its own pad's grid, so ships work the same way; nothing is rotated.
+- [x] Never moved: AE2's spatial blacklist, `mcsingularity:spatial_immovable` (new, empty) and unbreakable blocks (bedrock). A skipped position keeps both sides as they are. Other pads move with their blocks.
+- [x] Interference: in one level, if the areas overlap or either area holds the other pad of the pair, nothing swaps and both pads show "Blocked".
+- [x] Cost: each pad pays `spatialSwapCost` per block over the smaller pad's cube (`× volume^costExponent`), with its own Acceleration and Energy Cards. Both pads take `spatialCooldown`. The screen shows the swap cost and cooldown for spatial pads.
+- [x] GameTests (41): blocks and a chest with its items swap and nothing drops; bedrock stays, with what faced it; entities swap with the blocks; two 3×3×3 cubes swap block for block; mixed sizes swap the smaller cube. Unit test for the swap cost.
+- [x] Testbed rig "spatial": two 3×3×3 pads with creative cells; pad A swaps on its button. v2: a loose pad in cube A rides along.
+- [x] Status labels are one or two short words; the status tooltip says exactly what is wrong, never "this or that": offline splits into "No power", "No channel" and "Booting"; a partner elsewhere is "Off network", "Unloaded" or "Partner off" (with its reason); "Blocked" lists each cause that applies (the areas overlap, this pad is in the partner's area, the partner is in this pad's area); "Too many" says how many pads hold the pair.
+- [x] Testbed rig "spatial_overlap": two 3×3×3 pads 2 blocks apart; their cubes share a glass column, so both show "Blocked".
+- [x] Testbed rig "swivel_ship" (needs `-PwithShips`): a glued platform with pad B on a Simulated swivel bearing lying on its side, so the ship tilts. A creative motor at 2 RPM drives it through a clutch (go/stop lever) and a gearshift (reverse lever); the first turn assembles the ship, and stopping holds its angle. Pad A on the lane swaps 3×3×3 cubes with it on its button. v2: the blocks in pad B's cube rest on the deck, so the glue joins them to the ship. v3: a rebuild removes any ship left in the rig's space.
+- [x] Hand test: the spatial rig, and a 3×3×3 swap between the ground and a turned ship (the swivel ship rig) (blocks, a chest with items, a player)
 
 **Phase 6: Polish**
 - Recipes, models and textures, datagen, Jade tooltip, JEI info, Ponder (if Create is present)

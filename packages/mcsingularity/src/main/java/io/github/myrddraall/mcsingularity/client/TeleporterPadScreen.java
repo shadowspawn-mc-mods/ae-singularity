@@ -68,7 +68,8 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         partnerEnergyBar = bar("partner_energy_bar", "energy_bar",
                 () -> percent(menu.partnerStoredEnergy, menu.partnerMaxEnergy), () -> 100);
 
-        // Over the link status under the singularity: the singularity's ID.
+        // Over the link status under the singularity (one or two short words): what the status means, and the
+        // singularity's ID.
         linkTooltip = new TooltipArea(60, 6);
         widgets.add("link_status_tooltip", linkTooltip);
         // Over each side's mode line ("Entity 3x3x3"): the area's size and offset.
@@ -149,7 +150,9 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         var id = menu.frequency == 0 ? Component.translatable("gui.mcsingularity.tt.cell.0")
                 : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
         var link = new ArrayList<Component>(List.of(Component.translatable("gui.mcsingularity.tt.link.title"),
-                status, line("link.id", id)));
+                status));
+        link.addAll(statusText(menu.status, menu.statusDetail));
+        link.add(line("link.id", id));
         if (!menu.partnerDimension.isEmpty()) {
             var at = BlockPos.of(menu.partnerWhere);
             link.add(line(menu.status == PadStatus.PARTNER_IN_TRANSIT ? "link.last_at" : "link.at",
@@ -157,10 +160,13 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         }
         linkTooltip.setTooltip(link);
 
-        cooldownBar.setTooltip(cooldownText(menu.cooldown, menu.cooldownMax, menu.stats));
-        partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown, menu.partnerCooldownMax, menu.partnerStats));
-        energyBar.setTooltip(energyText(menu.stats));
-        partnerEnergyBar.setTooltip(energyText(menu.partnerStats));
+        // A spatial pad swaps space with a spatial partner (or shows what it would); with any other it moves entities.
+        boolean spatial = menu.padMode == PadMode.SPATIAL && (!partner || menu.partnerPadMode == PadMode.SPATIAL);
+        cooldownBar.setTooltip(cooldownText(menu.cooldown, menu.cooldownMax, menu.stats, spatial));
+        partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown, menu.partnerCooldownMax, menu.partnerStats,
+                spatial));
+        energyBar.setTooltip(energyText(menu.stats, spatial));
+        partnerEnergyBar.setTooltip(energyText(menu.partnerStats, spatial));
     }
 
     /** Draws the energy slots' ghost icon (an empty battery) when they are empty. */
@@ -198,6 +204,33 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     }
 
     // Tooltips always have the same lines, so they do not jump about as values change.
+
+    /** What the status means, exactly: one line, or one per interference cause. */
+    private static List<Component> statusText(PadStatus status, int detail) {
+        return switch (status) {
+            case INTERFERENCE -> {
+                var lines = new ArrayList<Component>();
+                if ((detail & PadStatus.INTERFERE_OVERLAP) != 0) {
+                    lines.add(line("status.interference.overlap"));
+                }
+                if ((detail & PadStatus.INTERFERE_SELF_IN_PARTNER_AREA) != 0) {
+                    lines.add(line("status.interference.self_in_partner_area"));
+                }
+                if ((detail & PadStatus.INTERFERE_PARTNER_IN_SELF_AREA) != 0) {
+                    lines.add(line("status.interference.partner_in_self_area"));
+                }
+                yield lines;
+            }
+            case ERROR_FULL -> List.of(line("status.error_full", detail));
+            case PARTNER_OFFLINE -> {
+                var values = PadStatus.values();
+                var why = detail >= 0 && detail < values.length ? values[detail] : PadStatus.OFFLINE;
+                yield List.of(line("status.partner_offline",
+                        Component.translatable("gui.mcsingularity.status." + lower(why))));
+            }
+            default -> List.of(line("status." + lower(status)));
+        };
+    }
 
     private static Component line(String key, Object... args) {
         return Component.translatable("gui.mcsingularity.tt." + key, args).withStyle(ChatFormatting.GRAY);
@@ -288,11 +321,16 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return equation(base, parts.toArray(Component[]::new));
     }
 
-    private static List<Component> cooldownText(int remaining, int total, PadStats s) {
+    private static List<Component> cooldownText(int remaining, int total, PadStats s, boolean spatial) {
         var lines = new ArrayList<Component>(4);
         lines.add(Component.translatable("gui.mcsingularity.cooldown.title"));
         lines.add(remaining > 0 ? line("cooldown.remaining", value(seconds(remaining) + "s"), seconds(total) + "s")
                 : line("cooldown.ready", seconds(total) + "s"));
+        if (spatial) {
+            lines.add(line("cooldown.swap", value(seconds(s.swapCooldown()) + "s"), percentEquation(
+                    seconds(s.swapCooldownBase()) + "s", -s.cooldownPercent())));
+            return lines;
+        }
         lines.add(line("cooldown.scan", value(seconds(s.scanCooldown()) + "s"), percentEquation(
                 seconds(s.scanCooldownBase()) + "s", -s.cooldownPercent())));
         lines.add(line("cooldown.send", value(seconds(s.sendCooldown()) + "s"), percentEquation(
@@ -300,7 +338,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return lines;
     }
 
-    private static List<Component> energyText(PadStats s) {
+    private static List<Component> energyText(PadStats s, boolean spatial) {
         var lines = new ArrayList<Component>(10);
         lines.add(Component.translatable("gui.mcsingularity.energy.title"));
         lines.add(s.creative() ? line("energy.creative") : line("energy.stored", value(ae(s.stored())), ae(s.max())));
@@ -320,6 +358,11 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 ? equation(cells(1), Component.literal(" + " + cells(extraParallel)).withStyle(ChatFormatting.GREEN))
                 : Component.empty()));
 
+        if (spatial) {
+            lines.add(line("energy.swap", value(ae(s.swapCost())), percentEquation(ae(s.swapCostBase()),
+                    s.speedPercent(), -s.energyPercent())));
+            return lines;
+        }
         lines.add(line("energy.scan", value(ae(s.scanCost())), percentEquation(ae(s.scanCostBase()),
                 s.speedPercent(), -s.energyPercent())));
         lines.add(line("energy.send", value(ae(s.sendCost())), percentEquation(ae(s.sendCostBase()),
