@@ -311,7 +311,44 @@ Status:
 - [x] Hand test: the spatial rig, and a 3×3×3 swap between the ground and a turned ship (the swivel ship rig) (blocks, a chest with items, a player)
 
 **Phase 6: Polish**
-- Recipes, models and textures, datagen, Jade tooltip, JEI info, Ponder (if Create is present)
+
+Everything that turns the working pad into something players can get, recognise and understand. No behaviour changes.
+
+- **Recipe.** A shaped crafting recipe for the pad, using AE2 materials so it fits AE2's progression. It should cost about as much as a Quantum Ring, since a pair of pads replaces a bridge for entities. The ingredients are an open question (below).
+- **Model and textures.** The pad stops borrowing AE2's Energy Acceptor model and gets its own:
+  - a part model: a flat pad on the cable face, with a ring around the top;
+  - status lights, like AE2's own parts: off, on, and linked;
+  - an item model built from the same parts;
+  - 16×16 textures in AE2's style.
+- **Datagen.** NeoForge data providers generate:
+  - the recipe;
+  - the item model;
+  - the `spatial_immovable` tag.
+  
+  Running `./gradlew runData` rewrites them into `src/generated`, and CI fails if the generated files are out of date. Lang stays hand-written: it changes too often for code to be worth it.
+- **Item tooltip.** Hovering over the pad in an inventory says what it does in one line: links with the pad holding the other half of its singularity pair, on the same ME network. Shift shows how: insert a Quantum Entangled Singularity, and a mode component sets entity or spatial mode and its range.
+- **Jade tooltip** (when Jade is installed). Looking at a pad shows, without opening it:
+  - its status label, plus the exact cause line from the status tooltip;
+  - mode and range;
+  - cooldown left, in seconds;
+  - the partner's position, when it is known.
+  
+  Jade is an optional dependency: compile against its API, and add it to the dev client only with a `-PwithJade` flag, like `-PwithShips`. AE2's own Jade support picks the part under the crosshair. Check whether we can add lines to it before writing a separate provider.
+- **JEI info** (when JEI is installed). An information page on the pad: linking, the two modes, redstone modes, and the cards. Uncomment and use the JEI lines already in `build.gradle`.
+- **Ponder** (when Create is installed). Two short scenes:
+  1. linking two pads with a singularity pair, then entities moving between them;
+  2. a spatial swap.
+  
+  This is the largest item, and the least needed. It comes last, and can move to a later version.
+- Done when: in a fresh survival world with AE2 (plus Jade and JEI), a player can craft a pad, see what it is and its status without opening it, and read how to use it in JEI. The pad has its own look in the world and in the inventory.
+
+Open questions (to decide before starting):
+1. **Recipe ingredients.** Proposal: a Quantum Ring in the middle, two Fluix Pearls, an Engineering Processor, and glass cable around it, making 2 pads (one pair's worth). Or something else?
+2. **Textures.** Simple placeholder pixel art made by me, in AE2's style, or art supplied by you?
+3. **Ponder.** In v1, or later?
+
+Status:
+- [ ] Open questions decided
 
 ## Decisions
 
