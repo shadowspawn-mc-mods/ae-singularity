@@ -22,7 +22,7 @@ import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.parts.IPartCollisionHelper;
 import appeng.api.parts.IPartItem;
 import appeng.api.parts.IPartModel;
-import appeng.core.AppEng;
+import io.github.myrddraall.mcsingularity.MCSingularity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.items.parts.PartModels;
@@ -67,8 +67,18 @@ import net.minecraft.world.phys.Vec3;
  */
 public class TeleporterPadPart extends UpgradeablePart implements IGridTickable, InternalInventoryHost {
 
+    private static final ResourceLocation MODEL_BASE = MCSingularity.id("part/teleporter_pad_base");
     @PartModels
-    public static final IPartModel MODEL = new PartModel(AppEng.makeId("part/energy_acceptor"));
+    public static final IPartModel MODELS_OFF = new PartModel(MODEL_BASE,
+            MCSingularity.id("part/teleporter_pad_off"));
+    @PartModels
+    public static final IPartModel MODELS_ON = new PartModel(MODEL_BASE, MCSingularity.id("part/teleporter_pad_on"));
+    @PartModels
+    public static final IPartModel MODELS_LINKED = new PartModel(MODEL_BASE,
+            MCSingularity.id("part/teleporter_pad_linked"));
+
+    /** The centre glow of a linked pad between scans. */
+    private static final float GLOW_IDLE = 0.35f;
 
     private final AppEngInternalInventory singularityInv = new AppEngInternalInventory(this, 1, 1,
             new SingularityFilter());
@@ -95,6 +105,16 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     /** Client only: the outline to draw, or null. */
     @Nullable
     private Box clientOutline;
+    /** Client only: whether the pad shows its "linked" lights. */
+    private boolean clientLinked;
+    /** Flashes so far (not saved): each new one tells clients to flash the centre glow. */
+    private int flashes;
+    /** How long the last flash fades, in ticks. */
+    private int flashFade = 1;
+    /** Client only: the last flash count seen (-1: none yet), when its flash started and how long it fades. */
+    private int clientFlashes = -1;
+    private long flashStart;
+    private int flashLength;
 
     // Runtime, set by PadGridService each tick
     private PadStatus status = PadStatus.OFFLINE;
@@ -395,9 +415,20 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
     }
 
+    /** Called on every scan (and swap): starts the cooldown and flashes the centre glow, fading over it. */
     public void startCooldown(int ticks) {
         cooldown = ticks;
         cooldownMax = Math.max(1, ticks);
+        flash(cooldownMax);
+    }
+
+    /** Flashes the centre glow on clients (a scan, or entities arriving); it fades over {@code fadeTicks}. */
+    public void flash(int fadeTicks) {
+        flashes++;
+        flashFade = Math.max(1, fadeTicks);
+        if (getHost() != null) {
+            getHost().markForUpdate();
+        }
     }
 
     public int getCooldown() {
@@ -421,7 +452,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     public void setStatus(PadStatus status, int detail) {
+        boolean relight = (status == PadStatus.LINKED) != (this.status == PadStatus.LINKED);
         this.status = status;
+        if (relight && !isClientSide() && getHost() != null) {
+            getHost().markForUpdate(); // the "linked" lights
+        }
         this.statusDetail = detail;
         if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE && status != PadStatus.INTERFERENCE) {
             partner = null;
@@ -845,6 +880,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.writeBoolean(outlineShown());
         data.writeVarInt(getRange());
         data.writeVarInt(getAreaDistance());
+        data.writeBoolean(status == PadStatus.LINKED);
+        data.writeVarInt(flashes);
+        data.writeVarInt(flashFade);
     }
 
     @Override
@@ -853,6 +891,16 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         boolean show = data.readBoolean();
         int range = data.readVarInt();
         int distance = data.readVarInt();
+        boolean linked = data.readBoolean();
+        changed |= linked != clientLinked;
+        clientLinked = linked;
+        int flashCount = data.readVarInt();
+        int fade = data.readVarInt();
+        if (clientFlashes >= 0 && flashCount != clientFlashes && getLevel() != null) {
+            flashStart = getLevel().getGameTime();
+            flashLength = Math.max(1, fade);
+        }
+        clientFlashes = flashCount;
         var pos = getPos();
         var side = getSide();
         clientOutline = show && pos != null && side != null
@@ -973,13 +1021,38 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     @Override
     public IPartModel getStaticModels() {
-        return MODEL;
+        if (clientLinked && isPowered()) {
+            return MODELS_LINKED;
+        }
+        return isPowered() ? MODELS_ON : MODELS_OFF;
+    }
+
+    /** Client only: how bright the centre glows, 0 to 1. Linked: a scan flashes it full, then it fades over the cooldown. */
+    public float getClientGlow(float partialTicks) {
+        if (!clientLinked || !isPowered() || getLevel() == null) {
+            return 0;
+        }
+        float t = getLevel().getGameTime() - flashStart + partialTicks;
+        float fade = flashLength > 0 ? Math.max(0, 1 - t / flashLength) : 0;
+        return GLOW_IDLE + (1 - GLOW_IDLE) * fade;
+    }
+
+    @Override
+    public boolean requireDynamicRender() {
+        return true;
+    }
+
+    @Override
+    @net.neoforged.api.distmarker.OnlyIn(net.neoforged.api.distmarker.Dist.CLIENT) // stripped on servers
+    public void renderDynamic(float partialTicks, com.mojang.blaze3d.vertex.PoseStack poseStack,
+            net.minecraft.client.renderer.MultiBufferSource buffers, int light, int overlay) {
+        io.github.myrddraall.mcsingularity.client.PadGlowRenderer.render(this, partialTicks, poseStack, buffers);
     }
 
     @Override
     public void getBoxes(IPartCollisionHelper bch) {
-        bch.addBox(2, 2, 14, 14, 14, 16);
-        bch.addBox(4, 4, 12, 12, 12, 14);
+        bch.addBox(2, 2, 13, 14, 14, 16); // plate and ring
+        bch.addBox(5, 5, 12, 11, 11, 13); // neck with the status lights
     }
 
     @Override

@@ -461,6 +461,27 @@ public final class Testbed {
                 }
             }));
         });
+        // Phase 6 polish: the pad's own model and its lights. Pads at 2 and 7 are linked (fluix glow), the one at 4 is
+        // powered with no singularity ("on"), the one south of it has no cable ("off"). The chest holds one recipe's
+        // ingredients, beside a crafting table.
+        rig("polish", 1, new String[] { "Lights: ends", "linked, middle", "on, south off.", "Chest: recipe" }, c -> {
+            var level = c.level();
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padB(), null);
+            PartHelper.setPart(level, c.at(4), Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
+            PartHelper.setPart(level, c.at(4).south(2), Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
+            level.setBlock(c.at(5).north(), Blocks.CRAFTING_TABLE.defaultBlockState(), 3);
+            level.setBlock(c.at(6).north(), Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(c.at(6).north()) instanceof ChestBlockEntity chest) {
+                var items = new ItemStack[] { AEItems.FLUIX_PEARL.stack(2), AEItems.ENGINEERING_PROCESSOR.stack(),
+                        AEItems.CALCULATION_PROCESSOR.stack(2), AEBlocks.QUANTUM_LINK.stack(),
+                        AEItems.ITEM_CELL_HOUSING.stack(), AEParts.GLASS_CABLE.stack(AEColor.TRANSPARENT, 1),
+                        AEBlocks.ENERGY_ACCEPTOR.stack() };
+                for (int k = 0; k < items.length; k++) {
+                    chest.setItem(k, items[k]);
+                }
+            }
+        });
     }
 
     private Testbed() {

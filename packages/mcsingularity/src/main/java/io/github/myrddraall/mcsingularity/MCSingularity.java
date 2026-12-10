@@ -8,8 +8,10 @@ import appeng.api.networking.GridServices;
 import appeng.api.upgrades.Upgrades;
 import appeng.core.definitions.AEItems;
 import io.github.myrddraall.mcsingularity.ae.PadGridService;
+import io.github.myrddraall.mcsingularity.ae.PadInWorldTooltip;
 import io.github.myrddraall.mcsingularity.ae.SingularityCommand;
 import io.github.myrddraall.mcsingularity.ae.SingularityRegistry;
+import io.github.myrddraall.mcsingularity.datagen.ModDataGen;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.resources.ResourceLocation;
@@ -28,6 +30,8 @@ public final class MCSingularity {
     public MCSingularity(IEventBus modBus, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, Config.SPEC);
         ModRegistries.register(modBus);
+        ModDataGen.register(modBus);
+        PadInWorldTooltip.register(); // Jade / The One Probe, through AE2
         // One PadGridService per ME grid; links singularity pairs on the same grid.
         GridServices.register(PadGridService.class, PadGridService.class);
         modBus.addListener(MCSingularity::commonSetup);

@@ -311,6 +311,7 @@ public final class PadGridService implements IGridServiceProvider {
         from.pay(cost[0]);
         to.pay(cost[1]);
         from.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), from));
+        to.flash(from.getCooldownMax()); // arrivals: fades with the sender
     }
 
     /**
