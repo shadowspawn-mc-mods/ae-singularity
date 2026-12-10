@@ -19,6 +19,9 @@ import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.commands.CommandSourceStack;
@@ -305,6 +308,31 @@ public final class Testbed {
             level.setBlock(lift.below().east(), create("gearshift", "axis", "x"), 3);
             level.setBlock(lift.below().east(2), create("creative_motor", "facing", "west"), 3);
             level.setBlock(lift.east(), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), 3);
+        });
+        // Spatial: both pads swap 3x3x3 cubes. Pad A swaps on its button; pad B never starts one.
+        rig("spatial", 1, new String[] { "Spatial 3x3x3:", "press button to", "swap the cubes", "above the pads" }, c -> {
+            var level = c.level();
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            var b = c.pad(c.padB(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            for (var pad : new TeleporterPadPart[] { a, b }) {
+                pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            }
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            c.button(c.padA());
+            // Cube A: a chest with diamonds on stone bricks, glass and a fence. Cube B: hay and a lantern.
+            var cubeA = c.padA().above();
+            level.setBlock(cubeA.west().south(), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+            level.setBlock(cubeA.west().south().above(), Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(cubeA.west().south().above()) instanceof ChestBlockEntity chest) {
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 12));
+            }
+            level.setBlock(cubeA.east().south(), Blocks.GLASS.defaultBlockState(), 3);
+            level.setBlock(cubeA.east().north(), Blocks.OAK_FENCE.defaultBlockState(), 3);
+            var cubeB = c.padB().above();
+            level.setBlock(cubeB.east().south(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(cubeB.west().north(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(cubeB.west().north().above(), Blocks.LANTERN.defaultBlockState(), 3);
         });
     }
 

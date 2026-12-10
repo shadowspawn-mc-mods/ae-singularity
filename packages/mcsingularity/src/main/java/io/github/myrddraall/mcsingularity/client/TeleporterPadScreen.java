@@ -157,10 +157,13 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         }
         linkTooltip.setTooltip(link);
 
-        cooldownBar.setTooltip(cooldownText(menu.cooldown, menu.cooldownMax, menu.stats));
-        partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown, menu.partnerCooldownMax, menu.partnerStats));
-        energyBar.setTooltip(energyText(menu.stats));
-        partnerEnergyBar.setTooltip(energyText(menu.partnerStats));
+        // A spatial pad swaps space with a spatial partner (or shows what it would); with any other it moves entities.
+        boolean spatial = menu.padMode == PadMode.SPATIAL && (!partner || menu.partnerPadMode == PadMode.SPATIAL);
+        cooldownBar.setTooltip(cooldownText(menu.cooldown, menu.cooldownMax, menu.stats, spatial));
+        partnerCooldownBar.setTooltip(cooldownText(menu.partnerCooldown, menu.partnerCooldownMax, menu.partnerStats,
+                spatial));
+        energyBar.setTooltip(energyText(menu.stats, spatial));
+        partnerEnergyBar.setTooltip(energyText(menu.partnerStats, spatial));
     }
 
     /** Draws the energy slots' ghost icon (an empty battery) when they are empty. */
@@ -288,11 +291,16 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return equation(base, parts.toArray(Component[]::new));
     }
 
-    private static List<Component> cooldownText(int remaining, int total, PadStats s) {
+    private static List<Component> cooldownText(int remaining, int total, PadStats s, boolean spatial) {
         var lines = new ArrayList<Component>(4);
         lines.add(Component.translatable("gui.mcsingularity.cooldown.title"));
         lines.add(remaining > 0 ? line("cooldown.remaining", value(seconds(remaining) + "s"), seconds(total) + "s")
                 : line("cooldown.ready", seconds(total) + "s"));
+        if (spatial) {
+            lines.add(line("cooldown.swap", value(seconds(s.swapCooldown()) + "s"), percentEquation(
+                    seconds(s.swapCooldownBase()) + "s", -s.cooldownPercent())));
+            return lines;
+        }
         lines.add(line("cooldown.scan", value(seconds(s.scanCooldown()) + "s"), percentEquation(
                 seconds(s.scanCooldownBase()) + "s", -s.cooldownPercent())));
         lines.add(line("cooldown.send", value(seconds(s.sendCooldown()) + "s"), percentEquation(
@@ -300,7 +308,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return lines;
     }
 
-    private static List<Component> energyText(PadStats s) {
+    private static List<Component> energyText(PadStats s, boolean spatial) {
         var lines = new ArrayList<Component>(10);
         lines.add(Component.translatable("gui.mcsingularity.energy.title"));
         lines.add(s.creative() ? line("energy.creative") : line("energy.stored", value(ae(s.stored())), ae(s.max())));
@@ -320,6 +328,11 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 ? equation(cells(1), Component.literal(" + " + cells(extraParallel)).withStyle(ChatFormatting.GREEN))
                 : Component.empty()));
 
+        if (spatial) {
+            lines.add(line("energy.swap", value(ae(s.swapCost())), percentEquation(ae(s.swapCostBase()),
+                    s.speedPercent(), -s.energyPercent())));
+            return lines;
+        }
         lines.add(line("energy.scan", value(ae(s.scanCost())), percentEquation(ae(s.scanCostBase()),
                 s.speedPercent(), -s.energyPercent())));
         lines.add(line("energy.send", value(ae(s.sendCost())), percentEquation(ae(s.sendCostBase()),

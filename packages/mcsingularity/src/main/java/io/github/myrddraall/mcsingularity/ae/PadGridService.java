@@ -20,7 +20,9 @@ import io.github.myrddraall.mcsingularity.core.LinkMode;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
+import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -133,10 +135,58 @@ public final class PadGridService implements IGridServiceProvider {
                     trySend(b, a);
                 }
             }
-            // Spatial swap is Phase 5. Until then a spatial pair does nothing.
-            case SPATIAL_TWOWAY, NONE -> {
+            case SPATIAL_TWOWAY -> {
+                if (!trySpatial(a, b)) {
+                    trySpatial(b, a);
+                }
+            }
+            case NONE -> {
             }
         }
+    }
+
+    /**
+     * Spatial: when {@code from} is ready to send (cooldown over, send mode met) and {@code to} can receive, the two
+     * areas swap blocks, block entities and entities. The cube is the smaller pad's. Each pad pays the swap cost for
+     * it and both take the spatial cooldown. If either cannot pay, or the areas overlap, nothing moves: {@code from}
+     * takes the scan cooldown.
+     *
+     * @return whether {@code from} was ready, so its partner does not also try this tick
+     */
+    private boolean trySpatial(TeleporterPadPart from, TeleporterPadPart to) {
+        if (!from.canSend()) {
+            return false;
+        }
+        int range = Math.min(from.getRange(), to.getRange());
+        var areaFrom = from.getArea(range);
+        var areaTo = to.getArea(range);
+        if (areaFrom == null || areaTo == null) {
+            return true;
+        }
+        var levelFrom = from.getServerLevel();
+        var levelTo = to.getServerLevel();
+        var minFrom = BlockPos.containing(areaFrom.minX(), areaFrom.minY(), areaFrom.minZ());
+        var minTo = BlockPos.containing(areaTo.minX(), areaTo.minY(), areaTo.minZ());
+        var costs = costs();
+        int perBlock = Config.SPATIAL_SWAP_COST.get();
+        long costFrom = LinkRules.swapCost(costs, perBlock, side(from), range);
+        long costTo = LinkRules.swapCost(costs, perBlock, side(to), range);
+        if (!to.canReceive() || !from.canPay(costFrom) || !to.canPay(costTo)
+                || levelFrom == levelTo && SpatialSwap.overlaps(minFrom, minTo, range)) {
+            from.consumePulse(false);
+            from.startCooldown(cooldown(Config.SCAN_COOLDOWN.get(), from));
+            return true;
+        }
+        from.consumePulse(true);
+        to.consumeReceivePulse();
+        var arrived = SpatialSwap.swap(levelFrom, minFrom, from.getSpace(), levelTo, minTo, to.getSpace(), range);
+        TeleportSickness.apply(arrived);
+        log("spatial swap", from, to, arrived);
+        from.pay(costFrom);
+        to.pay(costTo);
+        from.startCooldown(cooldown(Config.SPATIAL_COOLDOWN.get(), from));
+        to.startCooldown(cooldown(Config.SPATIAL_COOLDOWN.get(), to));
+        return true;
     }
 
     /**
