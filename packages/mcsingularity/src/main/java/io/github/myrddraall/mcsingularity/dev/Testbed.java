@@ -53,6 +53,11 @@ import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.Minecart;
+import net.neoforged.neoforge.common.Tags;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -669,6 +674,126 @@ public final class Testbed {
                     .check("one chest with 12 diamonds in all", () -> chestsNear(level, region) == 1,
                             () -> chestsNear(level, region) + " chests");
         });
+        // Create contraptions and pads (needs Create). Lane: pads A and B swap 3x3x3 cubes; a mechanical bearing turning a
+        // plank arm sits in cube A, and must stay with its arm (moving it away deletes the arm). South row: pad E
+        // (3x3x3, sends always) with a bearing arm sweeping through its area, which must stay, and an armor stand, which
+        // goes to pad F. Pad G (1 block) holds a cart assembler with a chest on it: a minecart there takes the chest as
+        // a minecart contraption, pad G sends it to pad H, and H's unpowered cart assembler puts the chest back down.
+        rig("contraptions", 1, new String[] { "Contraptions:", "/mcsdev testbed", "run contraptions", "" }, "create", c -> {
+            var level = c.level();
+            var y0 = c.start().getY();
+            var south = c.at(12).south(4); // the south row's west end
+            for (int dx = 12; dx <= 27; dx++) {
+                for (int dz = 3; dz <= 10; dz++) {
+                    replace(level, c.at(dx).offset(0, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
+                    for (int dy = 0; dy <= 6; dy++) {
+                        replace(level, c.at(dx).offset(0, dy, dz), Blocks.AIR.defaultBlockState());
+                    }
+                }
+            }
+            var area = AABB.encapsulatingFullBlocks(c.at(-2).offset(0, -1, -4), c.at(27).offset(0, 6, 10));
+            clearItems(level, area);
+            for (var old : level.getEntitiesOfClass(Entity.class, area,
+                    e -> e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
+                            || e instanceof AbstractMinecart || e instanceof ArmorStand)) {
+                old.discard();
+            }
+
+            // Lane: the swap pair, and a bearing with a 3-long arm in cube A's corner.
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            var b = c.pad(c.padB(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            for (var pad : new TeleporterPadPart[] { a, b }) {
+                pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            }
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            c.button(c.padA());
+            a.toggleShowArea();
+            var bearingA = c.at(1).above().north();
+            bearing(level, bearingA, Direction.EAST);
+            var cubeA = c.padA().above();
+            var cubeB = c.padB().above();
+            level.setBlock(cubeA.offset(1, 2, 1), Blocks.STONE.defaultBlockState(), 3);
+            level.setBlock(cubeB.offset(-1, 0, 1), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+
+            // South row: its own cable and energy cell; E/F (3x3x3 entity pads) and G/H (1-block entity pads).
+            level.setBlock(south, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+            for (int dx = 1; dx <= 14; dx++) {
+                PartHelper.setPart(level, south.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            }
+            var padE = south.east(2);
+            var padF = south.east(6);
+            var padG = south.east(10);
+            var padH = south.east(13);
+            c.pad(padE, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq() + 500);
+            var f = c.pad(padF, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq() + 500);
+            redstone(f, SendMode.NEVER, ReceiveMode.IGNORE);
+            var g = c.pad(padG, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq() + 600);
+            redstone(g, SendMode.PULSE, ReceiveMode.IGNORE);
+            c.button(padG);
+            var h = c.pad(padH, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq() + 600);
+            redstone(h, SendMode.NEVER, ReceiveMode.IGNORE);
+            var bearingE = padE.above().south(3);
+            bearing(level, bearingE, Direction.NORTH);
+            var stand = new ArmorStand(level, padE.getX() + 1.5, padE.getY() + 1, padE.getZ() + 1.5);
+            level.addFreshEntity(stand);
+
+            // Cart assemblers (plain rail) on stone, in the middle of G's and H's areas: G's gets powered by the script
+            // and mounts the chest; H's is unpowered. A rail needs a full block under it, so not the pad itself.
+            var assembler = create("cart_assembler", "rail_type", "regular", "shape", "east_west");
+            for (var pad : new BlockPos[] { padG, padH }) {
+                level.setBlock(pad.above(), Blocks.STONE.defaultBlockState(), 3);
+                level.setBlock(pad.above(2), assembler, 3);
+            }
+            level.setBlock(padG.above(3), Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(padG.above(3)) instanceof ChestBlockEntity chest) {
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+            }
+            var cart = new Minecart(EntityType.MINECART, level);
+            cart.setPos(padG.getX() + 0.5, padG.getY() + 2.0625, padG.getZ() + 0.5);
+            level.addFreshEntity(cart);
+
+            var run = c.run();
+            if (run == null) {
+                return;
+            }
+            var chunks = forceLoad(level, c.at(-2).north(4), c.at(27).south(10));
+            run.onEnd(() -> chunks.forEach(p -> level.setChunkForced(p.x, p.z, false)));
+            var nearA = AABB.encapsulatingFullBlocks(bearingA.offset(-3, -1, -3), bearingA.offset(3, 3, 3));
+            var nearE = AABB.encapsulatingFullBlocks(bearingE.offset(-3, -1, -3), bearingE.offset(3, 3, 3));
+            var boxB = new BlockPos[] { cubeB.offset(-1, 0, -1), cubeB.offset(1, 2, 1) };
+            var boxF = AABB.encapsulatingFullBlocks(padF.offset(-1, 0, -1), padF.offset(1, 3, 1));
+            run.waitTicks(60).await("pads linked", 400, () -> status(level, c.padA()) == PadStatus.LINKED
+                            && status(level, padE) == PadStatus.LINKED && status(level, padG) == PadStatus.LINKED,
+                            () -> "A " + status(level, c.padA()) + ", E " + status(level, padE) + ", G " + status(level, padG))
+                    .await("both arms turning", 200, () -> contraptions(level, nearA) == 1 && contraptions(level, nearE) == 1)
+                    .act("pad A pulse", () -> press(level, c.padA().north()))
+                    .waitTicks(20)
+                    .check("the bearing stayed in cube A", () -> level.getBlockState(bearingA).getBlock() == create(
+                            "mechanical_bearing").getBlock(), () -> "cube A corner: " + level.getBlockState(bearingA))
+                    .check("its arm is still there", () -> contraptions(level, nearA) == 1,
+                            () -> contraptions(level, nearA) + " contraptions near the bearing")
+                    .check("the rest of cube A swapped", () -> count(level, boxB, Blocks.STONE) == 1
+                            && level.getBlockState(cubeA.offset(-1, 0, 1)).is(Blocks.HAY_BLOCK),
+                            () -> "cube B: " + describe(level, boxB))
+                    .check("nothing dropped", () -> level.getEntitiesOfClass(ItemEntity.class, area).isEmpty())
+                    .waitTicks(100)
+                    .check("the armor stand went to pad F", () -> !level.getEntitiesOfClass(ArmorStand.class, boxF).isEmpty())
+                    .check("pad E left the sweeping arm alone", () -> contraptions(level, nearE) == 1
+                            && contraptions(level, boxF) == 0, () -> contraptions(level, nearE) + " near E's bearing, "
+                            + contraptions(level, boxF) + " at F")
+                    .act("power G's cart assembler", () -> level.setBlock(padG.above(2).north(),
+                            Blocks.REDSTONE_BLOCK.defaultBlockState(), 3))
+                    .await("the chest is on the cart", 100, () -> cartWithContraption(level, padG) != null)
+                    .act("unpower it", () -> level.setBlock(padG.above(2).north(), Blocks.AIR.defaultBlockState(), 3))
+                    .act("pad G pulse", () -> press(level, padG.north()))
+                    .await("the cart reached pad H", 60, () -> !level.getEntitiesOfClass(AbstractMinecart.class,
+                            new AABB(padH).inflate(1, 3, 1)).isEmpty())
+                    .await("H's assembler put the chest down with its 3 diamonds", 200,
+                            () -> level.getBlockEntity(padH.above(3)) instanceof ChestBlockEntity chest
+                                    && chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 3,
+                            () -> "above H's assembler: " + level.getBlockState(padH.above(3)));
+        });
     }
 
     private Testbed() {
@@ -725,6 +850,54 @@ public final class Testbed {
         level.setBlock(column.atY(bearing.getY()), create("cogwheel", "axis", "y"), 3);
         var boom = bearing.above();
         return new Crane(bearing, sequencer, button, boom, boom.east(length));
+    }
+
+    /**
+     * A mechanical bearing facing up at {@code pos} on a creative motor (2 RPM), turning a glued 3-long plank arm that
+     * starts out towards {@code arm}. It assembles on its own once it turns.
+     */
+    private static void bearing(ServerLevel level, BlockPos pos, Direction arm) {
+        level.setBlock(pos.below(), create("creative_motor", "facing", "up"), 3);
+        scrollValue(level, pos.below(), 2);
+        level.setBlock(pos, create("mechanical_bearing", "facing", "up"), 3);
+        var front = pos.above();
+        for (int k = 0; k < 3; k++) {
+            level.setBlock(front.relative(arm, k), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+        }
+        glue(level, front, front.relative(arm, 2));
+    }
+
+    /** Force-loads the chunks from {@code from} to {@code to}; returns them, to release later. */
+    private static List<ChunkPos> forceLoad(ServerLevel level, BlockPos from, BlockPos to) {
+        var chunks = new ArrayList<ChunkPos>();
+        for (int cx = Math.min(from.getX(), to.getX()) >> 4; cx <= Math.max(from.getX(), to.getX()) >> 4; cx++) {
+            for (int cz = Math.min(from.getZ(), to.getZ()) >> 4; cz <= Math.max(from.getZ(), to.getZ()) >> 4; cz++) {
+                chunks.add(new ChunkPos(cx, cz));
+                level.setChunkForced(cx, cz, true);
+            }
+        }
+        return chunks;
+    }
+
+    /**
+     * Create contraptions (entities that cannot teleport, as Create tags them) whose position is in {@code box}: their
+     * bounding boxes cover their whole sweep, so they would be counted in neighbouring boxes too.
+     */
+    private static int contraptions(ServerLevel level, AABB box) {
+        return level.getEntities((Entity) null, box.inflate(8), e -> e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
+                && box.contains(e.position())).size();
+    }
+
+    /** A minecart on the cart assembler 2 above {@code pad} carrying a contraption, or null. */
+    private static AbstractMinecart cartWithContraption(ServerLevel level, BlockPos pad) {
+        for (var cart : level.getEntitiesOfClass(AbstractMinecart.class, new AABB(pad.above(2)).inflate(0.5))) {
+            for (var rider : cart.getPassengers()) {
+                if (rider.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)) {
+                    return cart;
+                }
+            }
+        }
+        return null;
     }
 
     /** Presses a button (as a player would), or gives a pad's bus a one-tick pulse through the block at {@code pos}. */

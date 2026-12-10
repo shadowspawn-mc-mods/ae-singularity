@@ -382,6 +382,8 @@ Phase 7 status (branch `feature/phase-7-reach`):
 - [x] GameTest: a cube whose cells all land on one block takes it once (47 GameTests)
 - [x] Rig runner (`RigRun`), run command and `-PtestbedRun`
 - [x] Testbed rig "reach" (needs `-PwithShips`), driven by Create Sequenced Gearshifts: crane X (pad under its boom tip) swings 180° and takes a pile off a platform (blocks, a chest with items, loose items); pad W over crane Y's tip takes Y's cargo off the ship; Y swings under X and X takes Y's cargo (ship to ship). Its script passes.
+- [x] Create contraptions: anchored ones (piston, bearing, gantry, train) never teleport (Create tags them `c:teleporting_not_supported`); people on them do. A minecart contraption rides its cart, so it goes with it and still works on arrival. A spatial swap leaves the controller of an assembled contraption (piston, bearing, pulley) where it is: moving it away made the contraption delete itself with all its blocks.
+- [x] Testbed rig "contraptions" (needs Create): a turning bearing in a spatial cube stays with its arm while the rest swaps; an entity pad leaves a bearing arm sweeping through its area alone and sends an armor stand; a minecart contraption (a chest mounted by a cart assembler) is sent to another pad, whose cart assembler puts the chest back down with its items. Its script passes.
 - [ ] Hand tested in the dev client
 
 ## Decisions

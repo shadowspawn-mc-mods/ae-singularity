@@ -20,6 +20,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.common.Tags;
 
 /**
  * Swaps two cubes of the same size: blocks with their exact state, block entities with their data, and the entities
@@ -94,26 +96,33 @@ public final class SpatialSwap {
         var entitiesB = EntityTransfer.scan(levelB, boxB, spaceB);
         var taken = new HashSet<Slot>(keep);
 
-        var pairs = new ArrayList<Pair>();
+        var cells = new ArrayList<Slot[]>();
         for (int dx = 0; dx < size; dx++) {
             for (int dy = 0; dy < size; dy++) {
                 for (int dz = 0; dz < size; dz++) {
-                    var a = cellsA.slot(minA.offset(dx, dy, dz));
-                    var b = cellsB.slot(minB.offset(dx, dy, dz));
-                    var slotA = new Slot(levelA, a);
-                    var slotB = new Slot(levelB, b);
-                    if (slotA.equals(slotB) || taken.contains(slotA) || taken.contains(slotB)
-                            || !movable(levelA, a) || !movable(levelB, b)) {
-                        continue; // both stay
-                    }
-                    var fromA = capture(levelA, a);
-                    var fromB = capture(levelB, b);
-                    if (!fromA.isAir() || !fromB.isAir()) {
-                        taken.add(slotA);
-                        taken.add(slotB);
-                        pairs.add(new Pair(a, fromA, b, fromB));
-                    }
+                    cells.add(new Slot[] { new Slot(levelA, cellsA.slot(minA.offset(dx, dy, dz))),
+                            new Slot(levelB, cellsB.slot(minB.offset(dx, dy, dz))) });
                 }
+            }
+        }
+        taken.addAll(controllers(cells));
+
+        var pairs = new ArrayList<Pair>();
+        for (var cell : cells) {
+            var slotA = cell[0];
+            var slotB = cell[1];
+            var a = slotA.pos();
+            var b = slotB.pos();
+            if (slotA.equals(slotB) || taken.contains(slotA) || taken.contains(slotB)
+                    || !movable(levelA, a) || !movable(levelB, b)) {
+                continue; // both stay
+            }
+            var fromA = capture(levelA, a);
+            var fromB = capture(levelB, b);
+            if (!fromA.isAir() || !fromB.isAir()) {
+                taken.add(slotA);
+                taken.add(slotB);
+                pairs.add(new Pair(a, fromA, b, fromB));
             }
         }
 
@@ -149,6 +158,56 @@ public final class SpatialSwap {
             return false;
         }
         return true;
+    }
+
+    /** How far from the slots to look for contraptions whose controller might be among them. */
+    private static final double CONTRAPTION_SEARCH = 48;
+
+    /**
+     * The controllers (piston, bearing, pulley...) of assembled Create contraptions near the slots. Moving one away
+     * from its contraption makes the contraption delete itself with all its blocks, so they stay. Contraptions are
+     * entities that cannot teleport ({@code c:teleporting_not_supported}); a controlled one keeps its controller's
+     * position in a {@code controllerPos} field, read by reflection (Create is optional).
+     */
+    private static List<Slot> controllers(List<Slot[]> cells) {
+        var out = new ArrayList<Slot>();
+        // One box per level and 1024-block region: a ship's plot is millions of blocks from the world it flies in.
+        record Region(ServerLevel level, int x, int z) {
+        }
+        var bounds = new java.util.HashMap<Region, AABB>();
+        for (var cell : cells) {
+            for (var slot : cell) {
+                var pos = slot.pos();
+                bounds.merge(new Region(slot.level(), pos.getX() >> 10, pos.getZ() >> 10), new AABB(pos), AABB::minmax);
+            }
+        }
+        for (var entry : bounds.entrySet()) {
+            var level = entry.getKey().level();
+            for (var e : level.getEntities((Entity) null, entry.getValue().inflate(CONTRAPTION_SEARCH),
+                    e -> e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED))) {
+                var pos = controllerPos(e);
+                if (pos != null) {
+                    out.add(new Slot(level, pos));
+                }
+            }
+        }
+        return out;
+    }
+
+    @Nullable
+    private static BlockPos controllerPos(Entity e) {
+        for (Class<?> c = e.getClass(); c != null && c != Entity.class; c = c.getSuperclass()) {
+            try {
+                var field = c.getDeclaredField("controllerPos");
+                field.setAccessible(true);
+                return field.get(e) instanceof BlockPos pos ? pos : null;
+            } catch (NoSuchFieldException ignored) {
+                // not declared here
+            } catch (ReflectiveOperationException | RuntimeException ex) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static Captured capture(ServerLevel level, BlockPos pos) {
