@@ -41,12 +41,14 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -212,11 +214,12 @@ public final class Testbed {
                 for (int dz = -2; dz <= 3; dz++) {
                     for (int dy = -1; dy <= 5; dy++) {
                         boolean shell = dy == -1 || dy == 5 || dx == -2 || dx == LENGTH + 1 || dz == -2 || dz == 3;
-                        nether.setBlock(base.offset(dx, dy, dz), (dy == -1 ? Blocks.SMOOTH_STONE
-                                : shell ? Blocks.GLASS : Blocks.AIR).defaultBlockState(), 3);
+                        replace(nether, base.offset(dx, dy, dz), (dy == -1 ? Blocks.SMOOTH_STONE
+                                : shell ? Blocks.GLASS : Blocks.AIR).defaultBlockState());
                     }
                 }
             }
+            clearItems(nether, AABB.encapsulatingFullBlocks(base.offset(-2, -1, -2), base.offset(LENGTH + 1, 5, 3)));
             nether.setBlock(base, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
             for (int dx = 1; dx < LENGTH; dx++) {
                 PartHelper.setPart(nether, base.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
@@ -255,9 +258,9 @@ public final class Testbed {
             var raft = c.at(LENGTH + 3);
             for (int dx = -1; dx <= 7; dx++) {
                 for (int dz = -2; dz <= 3; dz++) {
-                    level.setBlock(raft.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    replace(level, raft.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
                     for (int dy = 0; dy <= 5; dy++) {
-                        level.setBlock(raft.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                        replace(level, raft.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
                     }
                 }
             }
@@ -300,7 +303,7 @@ public final class Testbed {
                 PartHelper.setPart(level, c.padB().south(1).above(dy), null, null,
                         AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
                 if (dy > 0) {
-                    level.setBlock(lift.above(dy), Blocks.AIR.defaultBlockState(), 3);
+                    replace(level, lift.above(dy), Blocks.AIR.defaultBlockState());
                 }
             }
             PartHelper.setPart(level, lift, null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
@@ -389,12 +392,13 @@ public final class Testbed {
             removeShips(level, AABB.encapsulatingFullBlocks(r.offset(-6, -1, -5), r.offset(6, h + 6, 3)).inflate(8));
             for (int dx = -6; dx <= 6; dx++) {
                 for (int dz = -5; dz <= 3; dz++) {
-                    level.setBlock(r.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+                    replace(level, r.offset(dx, -1, dz), Blocks.SMOOTH_STONE.defaultBlockState());
                     for (int dy = 0; dy <= h + 6; dy++) {
-                        level.setBlock(r.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                        replace(level, r.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
                     }
                 }
             }
+            clearItems(level, AABB.encapsulatingFullBlocks(r.offset(-6, -1, -5), r.offset(6, h + 6, 3)));
             var axis = r.above(h);
             // Platform: planks x -3..3, z -1..2 south of the bearing, which faces it from the north.
             for (int dx = -3; dx <= 3; dx++) {
@@ -679,12 +683,31 @@ public final class Testbed {
     private static void clear(ServerLevel level, BlockPos start) {
         for (int dx = -2; dx <= LENGTH + 1; dx++) {
             for (int dz = -2; dz <= 2; dz++) {
-                level.setBlock(start.offset(dx, -1, dz), (dz == -2 ? Blocks.POLISHED_ANDESITE
-                        : Blocks.SMOOTH_STONE).defaultBlockState(), 3);
+                replace(level, start.offset(dx, -1, dz), (dz == -2 ? Blocks.POLISHED_ANDESITE
+                        : Blocks.SMOOTH_STONE).defaultBlockState());
                 for (int dy = 0; dy < 5; dy++) {
-                    level.setBlock(start.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
+                    replace(level, start.offset(dx, dy, dz), Blocks.AIR.defaultBlockState());
                 }
             }
+        }
+        clearItems(level, AABB.encapsulatingFullBlocks(start.offset(-2, -1, -2), start.offset(LENGTH + 1, 4, 2)));
+    }
+
+    /**
+     * Replaces a block without drops or neighbour updates, as a rebuild clears whole volumes. The block entity goes
+     * first: AE2 drops a block entity's contents whenever its block is replaced (Create moves blocks the same way).
+     */
+    private static void replace(ServerLevel level, BlockPos pos, BlockState state) {
+        if (level.getBlockEntity(pos) != null) {
+            level.removeBlockEntity(pos);
+        }
+        level.setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+    }
+
+    /** Removes dropped items in a cleared volume (left by an older build, or by blocks around it). */
+    private static void clearItems(ServerLevel level, AABB area) {
+        for (var item : level.getEntitiesOfClass(ItemEntity.class, area.inflate(2))) {
+            item.discard();
         }
     }
 
