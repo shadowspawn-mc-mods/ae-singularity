@@ -269,8 +269,8 @@ Phase 3 status (branch `feature/phase-3-ships`):
 - [x] Scans: candidates come from the world bounds of the area, then each entity's hitbox centre is converted into the pad's grid and tested against the area there. Landing spots are mapped in the destination grid, then converted to world coordinates. Facing is never changed.
 - [x] Unit tests with a stand-in turned, moved ship grid. All 32 GameTests still pass without Sable.
 - [x] Dev: `./gradlew runClient -PwithShips` adds Sable, Create and Create Aeronautics from Modrinth (dev only; never in GameTests, CI or the published jar). Testbed rig "ship": a ground pad bridged to a pad on a plank raft with a Physics Assembler.
-- [ ] Hand test: ship pad ↔ ground pad while the ship is turned and moving, both directions
-- [ ] If arrivals on a moving ship come out wrong: rebase the arrival as the Waystones Sable addon does (needs Sable's own API)
+- [x] Hand tested: ship pad ↔ ground pad both ways, landing in the right spot while the ship moves
+- [x] Arrival rebase (as in the Waystones Sable addon) not needed: arrivals on a moving ship land right without it
 - [ ] Area preview in world space (follows the ship)
 
 **Phase 4: Create contraption resilience**
