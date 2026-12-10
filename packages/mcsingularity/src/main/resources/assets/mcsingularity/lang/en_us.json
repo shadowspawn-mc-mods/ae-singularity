@@ -79,7 +79,6 @@
   "gui.mcsingularity.tt.cells": "%s cells",
   "gui.mcsingularity.tt.area.title": "Area",
   "gui.mcsingularity.tt.area.size": "Size: %s blocks",
-  "gui.mcsingularity.tt.area.size_sender": "Size: the sender's",
   "gui.mcsingularity.tt.area.offset": "Offset: %s %s",
   "gui.mcsingularity.tt.blocks.one": "%s block",
   "gui.mcsingularity.tt.blocks": "%s blocks",

@@ -323,11 +323,10 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
     }
 
     private static List<Component> areaText(PadMode mode, int range, PadStats s) {
-        if (mode == null) {
-            return List.of();
+        if (mode == null || mode == PadMode.RECEIVE_ONLY) {
+            return List.of(); // receive-only pads have no area
         }
-        var size = mode == PadMode.RECEIVE_ONLY ? line("area.size_sender")
-                : line("area.size", value(range + "\u00d7" + range + "\u00d7" + range));
+        var size = line("area.size", value(range + "\u00d7" + range + "\u00d7" + range));
         int boosters = s.areaDistance();
         var why = boosters > 0 ? Component.literal("(").withStyle(ChatFormatting.GRAY)
                 .append(Component.literal(plural("boosters", boosters)).withStyle(ChatFormatting.GREEN))
