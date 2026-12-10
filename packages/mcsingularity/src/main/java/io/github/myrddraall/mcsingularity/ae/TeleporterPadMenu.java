@@ -18,6 +18,7 @@ import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
+import net.minecraft.core.BlockPos;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -98,6 +99,11 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
     public PadStats partnerStats = PadStats.EMPTY;
     @GuiSync(42)
     public boolean showArea;
+    /** Where the partner was last seen, when it is not linked: its dimension ("" if unknown) and block. */
+    @GuiSync(43)
+    public String partnerDimension = "";
+    @GuiSync(44)
+    public long partnerWhere;
 
     /**
      * Copies of the partner's mode component and energy cell, for display only. Created in
@@ -177,6 +183,11 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
             sendActivity = host.getSendActivity();
             receiveActivity = host.getReceiveActivity();
             showArea = host.isShowingArea();
+            var end = status == PadStatus.PARTNER_OFF_NETWORK || status == PadStatus.PARTNER_IN_TRANSIT
+                    ? SingularityRegistry.partnerOf(host) : null;
+            partnerDimension = end == null ? "" : end.dimension().location().toString();
+            partnerWhere = end == null ? 0 : BlockPos.containing(end.world().x(), end.world().y(), end.world().z())
+                    .asLong();
 
             var partner = host.getPartner();
             hasPartner = partner != null;

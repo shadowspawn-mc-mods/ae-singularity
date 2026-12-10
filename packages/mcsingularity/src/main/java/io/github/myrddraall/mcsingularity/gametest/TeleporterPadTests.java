@@ -290,8 +290,8 @@ public final class TeleporterPadTests {
         helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
 
         helper.runAfterDelay(120, () -> {
-            helper.assertTrue(a.getStatus() == PadStatus.PARTNER_MISSING, "a: " + a.getStatus());
-            helper.assertTrue(b.getStatus() == PadStatus.PARTNER_MISSING, "b: " + b.getStatus());
+            helper.assertTrue(a.getStatus() == PadStatus.PARTNER_OFF_NETWORK, "a: " + a.getStatus());
+            helper.assertTrue(b.getStatus() == PadStatus.PARTNER_OFF_NETWORK, "b: " + b.getStatus());
             helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
             helper.succeed();
         });

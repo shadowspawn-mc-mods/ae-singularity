@@ -102,6 +102,8 @@ neoForge {
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            // Its own folder, so its world can be wiped before each run (see below) without touching run/.
+            gameDirectory = project.file('run-gametest')
         }
 
         data {
@@ -247,4 +249,11 @@ idea {
         downloadSources = true
         downloadJavadoc = true
     }
+}
+
+// Start every GameTest run from a fresh world: saved data such as the singularity registry would
+// otherwise carry over from earlier runs.
+def gameTestWorld = file('run-gametest/world')
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst { gameTestWorld.deleteDir() }
 }

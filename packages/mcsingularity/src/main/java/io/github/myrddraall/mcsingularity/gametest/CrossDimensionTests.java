@@ -71,7 +71,7 @@ public final class CrossDimensionTests {
                 .thenSucceed();
     }
 
-    /** Taking the singularity out of the bridge splits the grid, and the pads lose each other. */
+    /** Taking the singularity out of the bridge splits the grid: the pads lose each other, each now off the network. */
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void breakingTheBridgeDropsTheLink(GameTestHelper helper) {
         var rig = new Rig(helper, 1, 92L);
@@ -80,7 +80,7 @@ public final class CrossDimensionTests {
                 .thenExecute(rig::bridge)
                 .thenWaitUntil(rig::assertLinked)
                 .thenExecute(() -> rig.core(helper.getLevel(), rig.linkA).clearContent())
-                .thenWaitUntil(() -> helper.assertTrue(rig.a.getStatus() == PadStatus.PARTNER_MISSING,
+                .thenWaitUntil(() -> helper.assertTrue(rig.a.getStatus() == PadStatus.PARTNER_OFF_NETWORK,
                         "pad A " + rig.a.getStatus()))
                 .thenExecute(rig::clean)
                 .thenSucceed();

@@ -280,6 +280,16 @@ Phase 3 status (branch `feature/phase-3-ships`):
 - "In transit" status from `SingularityRegistry`
 - Done when: a pad on a Create elevator or train re-links after stopping at a new spot
 
+Status:
+- [x] `SingularityRegistry` (SavedData): each end of a pair is a pad holding the singularity, known by an id in the pad's NBT, so a pad a contraption carries off and puts down elsewhere is the same end. It keeps dimension, block position, world position (on ships too) and state (placed / in transit). Placed pads refresh their record every second.
+- [x] Telling the ways a pad leaves apart, one tick later: its chunk unloaded (still placed there), its singularity dropped as an item or was taken out (the end is gone), or neither: the block is gone, so a contraption took it (in transit). Create removes the block entity before the block, so AE2 drops nothing.
+- [x] Statuses: "Partner not in a pad", "Partner not on network" (another grid or an unloaded chunk) and "Partner in transit". The link tooltip shows where the partner is, or was last.
+- [x] A third pad with the pair anywhere, on any grid, puts all of them in `ERROR_FULL`.
+- [x] Debug command `/mcsingularity singularities [id]`
+- [x] GameTests (36): a pad moved the way Create does it re-links and its record moves; breaking a pad leaves the partner missing; a partner on another grid is off the network; a copy on another grid is `ERROR_FULL`. GameTests now start from a fresh world each run (`run-gametest/`), so saved data never carries over.
+- [x] Testbed rig "contraption" (needs Create): pad B on a Create piston beside a cable column, so it is on the grid at both stops. A lever on the gearshift reverses it. In the dev client the registry followed it: in transit, then placed 3 blocks up.
+- [x] Hand tested in the dev client: the piston rig re-links at both stops
+
 **Phase 5: Spatial mode (v1 scope)**
 - When both pads hold spatial components, their cube areas swap **blocks, block entities and entities**. Cost and cooldown follow `spatialSwapCost` / `spatialCooldown`, using the smaller range of the two pads, as the old code did.
 - Blocks are swapped in each side's **own block space**: plot coordinates on a Sable ship, world coordinates otherwise. **Blocks are never rotated or mirrored.** They keep their exact state and NBT, so multiparts such as AE2 cable buses stay intact. Entities go through the same position-only transfer as Phase 3.
