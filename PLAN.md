@@ -305,6 +305,7 @@ Status:
 - [x] Cost: each pad pays `spatialSwapCost` per block over the smaller pad's cube (`× volume^costExponent`), with its own Acceleration and Energy Cards. Both pads take `spatialCooldown`. The screen shows the swap cost and cooldown for spatial pads.
 - [x] GameTests (41): blocks and a chest with its items swap and nothing drops; bedrock stays, with what faced it; entities swap with the blocks; two 3×3×3 cubes swap block for block; mixed sizes swap the smaller cube. Unit test for the swap cost.
 - [x] Testbed rig "spatial": two 3×3×3 pads with creative cells; pad A swaps on its button. v2: a loose pad in cube A rides along.
+- [x] Testbed rig "spatial_overlap": two 3×3×3 pads 2 blocks apart; their cubes share a glass column, so both show "Areas interfere".
 - [ ] Hand test: the spatial rig, and a 3×3×3 swap between the ground and a turned Aeronautics ship (blocks, a chest with items, a player)
 
 **Phase 6: Polish**
