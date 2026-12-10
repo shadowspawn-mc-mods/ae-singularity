@@ -263,6 +263,16 @@ Phase 2 status (branch `feature/phase-2-cross-dimension`): **done**.
   - ship pad ↔ ground pad (QNB on ship) lands players in the right place, facing the way they were already facing, while the ship is turned and moving
   - the reverse direction works too
 
+Phase 3 status (branch `feature/phase-3-ships`):
+- [x] `PadSpace` (core): converts single points between a pad's grid and world coordinates. The world's own grid changes nothing.
+- [x] Instead of a `compileOnly` Sable dependency plus a `ModList` check, Sable Companion (MIT, about 20 classes) is bundled with jarJar. It is Sable's own recommended route for optional compatibility. Without Sable it reports no ship; with Sable, Sable takes it over and gives the ship's live pose. A pad asks for its space fresh at each scan and move.
+- [x] Scans: candidates come from the world bounds of the area, then each entity's hitbox centre is converted into the pad's grid and tested against the area there. Landing spots are mapped in the destination grid, then converted to world coordinates. Facing is never changed.
+- [x] Unit tests with a stand-in turned, moved ship grid. All 32 GameTests still pass without Sable.
+- [x] Dev: `./gradlew runClient -PwithShips` adds Sable, Create and Create Aeronautics from Modrinth (dev only; never in GameTests, CI or the published jar). Testbed rig "ship": a ground pad bridged to a pad on a plank raft with a Physics Assembler.
+- [ ] Hand test: ship pad ↔ ground pad while the ship is turned and moving, both directions
+- [ ] If arrivals on a moving ship come out wrong: rebase the arrival as the Waystones Sable addon does (needs Sable's own API)
+- [ ] Area preview in world space (follows the ship)
+
 **Phase 4: Create contraption resilience**
 - Singularity registry entries follow the pad through assembly and disassembly
 - Third-pad (`ERROR_FULL`) handling

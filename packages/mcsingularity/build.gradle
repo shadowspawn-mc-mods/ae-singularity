@@ -46,6 +46,16 @@ repositories {
             includeGroup 'dev.ryanhcode.sable-companion'
         }
     }
+    // Modrinth, only for the optional ship test mods below
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter { includeGroup 'maven.modrinth' }
+    }
 }
 
 base {
@@ -145,6 +155,14 @@ dependencies {
     // ship; with Sable installed, Sable takes it over and gives real ship poses. No hard dependency.
     jarJar(implementation("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:[${sable_companion_version},)")) {
         version { prefer sable_companion_version }
+    }
+
+    // Ship testing in the dev client: ./gradlew runClient -PwithShips adds Sable, Create and Create
+    // Aeronautics. Off by default so the normal client, GameTests and CI never load them.
+    if (project.hasProperty('withShips')) {
+        localRuntime "maven.modrinth:sable:${sable_version}"
+        localRuntime "maven.modrinth:create:${create_version}"
+        localRuntime "maven.modrinth:create-aeronautics:${aeronautics_version}"
     }
 
     // Unit tests for the loader-agnostic core package
