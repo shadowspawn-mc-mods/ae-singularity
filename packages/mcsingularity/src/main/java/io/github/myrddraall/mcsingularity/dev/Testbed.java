@@ -50,6 +50,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.storage.LevelResource;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import net.minecraft.world.entity.Entity;
@@ -86,12 +88,20 @@ public final class Testbed {
     private static final long FREQ_BASE = 7_000_000L;
 
     /**
-     * A rig: {@code lanes} lane slots wide; with a {@code cycle} it is a moving rig with a Loop lever, a Reset button and
-     * a second sign ({@code expect}: what should happen).
+     * A rig. With a {@code cycle} it is a moving rig, built only in the {@link #MOVING_WORLD} world, with a Loop lever, a
+     * Reset button and a second sign ({@code expect}: what should happen); the others are built in any other world.
      */
-    private record Rig(String name, int version, String[] sign, Consumer<Ctx> build, String needsMod, int lanes,
+    private record Rig(String name, int version, String[] sign, Consumer<Ctx> build, String needsMod,
             BiConsumer<Ctx, RigRun> cycle, String[] expect) {
+        boolean moving() {
+            return cycle != null;
+        }
     }
+
+    /** The dev world (save folder) for moving rigs: ./gradlew runClient -PwithShips -PquickPlay="Moving Rigs". */
+    static final String MOVING_WORLD = "Moving Rigs";
+    private static final int SPACING = 40; // blocks between moving rigs
+    private static final double NEAR = 64; // a loop starts a cycle only with a player this close
 
     /** Where a rig is being built: its lane's west end at ground level. */
     private record Ctx(ServerLevel level, BlockPos start, long freq, RigRun run) {
@@ -507,7 +517,7 @@ public final class Testbed {
         // turned by Create Sequenced Gearshifts; a boom becomes a ship on its first turn.
 
         // Crane pile: crane X's pad, under its boom tip facing down, swaps a pile on a stand with lane pad A's cube.
-        motionRig("crane_pile", 1, 3, "simulated", new String[] { "Crane pile", "Lever: loop", "Button: reset", "" },
+        motionRig("crane_pile", 1, "simulated", new String[] { "Crane pile", "Lever: loop", "Button: reset", "" },
                 new String[] { "Crane swings out", "pile on stand", "<-> pad A cube,", "swings back" }, c -> {
             var level = c.level();
             clearRegion(level, c.at(12).offset(0, 0, -6), c.at(30).offset(0, 11, 8));
@@ -537,7 +547,7 @@ public final class Testbed {
 
         // Ship pass: crane Y's boom turns a full circle; back home, pad W (hanging over its tip, facing down) swaps the
         // block on the tip with lane pad B's.
-        motionRig("ship_pass", 1, 3, "simulated", new String[] { "Ship pass", "Lever: loop", "Button: reset", "" },
+        motionRig("ship_pass", 1, "simulated", new String[] { "Ship pass", "Lever: loop", "Button: reset", "" },
                 new String[] { "Boom turns 360;", "glass on its tip", "<-> lapis at", "pad B each pass" }, c -> {
             var level = c.level();
             clearRegion(level, c.at(12).offset(0, 0, -6), c.at(30).offset(0, 8, 8));
@@ -594,7 +604,7 @@ public final class Testbed {
 
         // Ship to ship: low crane Y swings under tall crane X; X's pad (facing down) swaps Y's cargo with lane pad A's
         // cube, then Y swings back. X turns a full circle each loop, so it is a ship too.
-        motionRig("ship_to_ship", 1, 3, "simulated", new String[] { "Ship to ship", "Lever: loop", "Button: reset", "" },
+        motionRig("ship_to_ship", 1, "simulated", new String[] { "Ship to ship", "Lever: loop", "Button: reset", "" },
                 new String[] { "Low boom swings", "under high one;", "its cargo <->", "pad A cube" }, c -> {
             var level = c.level();
             clearRegion(level, c.at(12).offset(0, 0, -6), c.at(40).offset(0, 11, 8));
@@ -630,7 +640,7 @@ public final class Testbed {
 
         // Bearing swap (Create): pads A and B swap 3x3x3 cubes; a mechanical bearing turning a plank arm sits in cube
         // A's corner. Moving the bearing away from its arm would delete the arm, so it stays.
-        motionRig("bearing_swap", 1, 1, "create", new String[] { "Bearing swap", "Lever: loop", "Button: reset", "" },
+        motionRig("bearing_swap", 1, "create", new String[] { "Bearing swap", "Lever: loop", "Button: reset", "" },
                 new String[] { "Cubes swap", "every 5 s; the", "bearing + arm", "stay at A" }, c -> {
             var level = c.level();
             laneSpatial(c, c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT, c.freq(), SendMode.PULSE);
@@ -653,7 +663,7 @@ public final class Testbed {
 
         // Arm in field (Create): an armor stand goes between entity pads E and F (3x3x3); a bearing turns a plank arm
         // through E's area. Create's contraptions never teleport, so the arm stays.
-        motionRig("arm_field", 1, 2, "create", new String[] { "Arm in field", "Lever: loop", "Button: reset", "" },
+        motionRig("arm_field", 1, "create", new String[] { "Arm in field", "Lever: loop", "Button: reset", "" },
                 new String[] { "Armor stand goes", "E <-> F; the", "turning arm", "stays at E" }, c -> {
             var level = c.level();
             clearRegion(level, c.at(-2).offset(0, 0, 3), c.at(11).offset(0, 5, 7));
@@ -689,7 +699,7 @@ public final class Testbed {
         // Minecart (Create): a chest rides a minecart contraption between entity pads G and H (3x3x3). Each has a cart
         // assembler on a stone block: the loop powers the near one (it mounts the chest), G or H sends the cart, and
         // the far one (unpowered) puts the chest down.
-        motionRig("minecart", 1, 1, "create", new String[] { "Minecart", "Lever: loop", "Button: reset", "" },
+        motionRig("minecart", 1, "create", new String[] { "Minecart", "Lever: loop", "Button: reset", "" },
                 new String[] { "Chest rides a", "cart G <-> H,", "lands with its", "3 diamonds" }, c -> {
             var level = c.level();
             clearItems(level, AABB.encapsulatingFullBlocks(c.at(-2).north(2), c.at(11).south(2)).inflate(0, 4, 0));
@@ -737,7 +747,7 @@ public final class Testbed {
         // Ship grab: one crane carries both pads on its own grid: pad X under its boom tip (facing down) and pad H over
         // a hold on its deck (facing up, cube inside the ship). Swung out over a stand, X swaps the pile (blocks, a
         // chest, items) into the hold, and the crane carries it home; the next loop puts it back on the stand.
-        motionRig("ship_grab", 1, 3, "simulated", new String[] { "Ship grab", "Lever: loop", "Button: reset", "" },
+        motionRig("ship_grab", 1, "simulated", new String[] { "Ship grab", "Lever: loop", "Button: reset", "" },
                 new String[] { "Crane swings out", "and takes the", "pile into its", "hold (glass)" }, c -> {
             var level = c.level();
             clearRegion(level, c.at(12).offset(0, 0, -6), c.at(30).offset(0, 12, 8));
@@ -1218,21 +1228,21 @@ public final class Testbed {
     }
 
     private static void rig(String name, int version, String[] sign, Consumer<Ctx> build) {
-        RIGS.add(new Rig(name, version, sign, build, null, 1, null, null));
+        RIGS.add(new Rig(name, version, sign, build, null, null, null));
     }
 
     /** A rig built only while {@code modId} is loaded (it is built later, once it is). */
     private static void rig(String name, int version, String[] sign, String modId, Consumer<Ctx> build) {
-        RIGS.add(new Rig(name, version, sign, build, modId, 1, null, null));
+        RIGS.add(new Rig(name, version, sign, build, modId, null, null));
     }
 
     /**
      * A moving rig: {@code cycle} adds one loop of its script to a run (it must leave the rig ready for the next loop).
      * The Loop lever by its signs plays the cycle over and over; the Reset button rebuilds it.
      */
-    private static void motionRig(String name, int version, int lanes, String modId, String[] sign, String[] expect,
+    private static void motionRig(String name, int version, String modId, String[] sign, String[] expect,
             Consumer<Ctx> build, BiConsumer<Ctx, RigRun> cycle) {
-        RIGS.add(new Rig(name, version, sign, build, modId, lanes, cycle, expect));
+        RIGS.add(new Rig(name, version, sign, build, modId, cycle, expect));
     }
 
     /** Adds a Redstone Card and cycles to the given modes. */
@@ -1316,7 +1326,8 @@ public final class Testbed {
         }
         var level = server.overworld();
         if (index < 0 || build(level, name, true) == 0) {
-            server.getPlayerList().broadcastSystemMessage(Component.literal("No rig " + name + " (or its mod is missing)"),
+            server.getPlayerList().broadcastSystemMessage(Component.literal("No rig " + name + " here (moving rigs live in the \"" + MOVING_WORLD
+                    + "\" world, the rest elsewhere; or its mod is missing)"),
                     false);
             return 0;
         }
@@ -1361,10 +1372,11 @@ public final class Testbed {
             if (!force && data.tag.getInt(rig.name()) >= rig.version()) {
                 continue;
             }
-            var start = start(level, i);
-            for (int k = 0; k < rig.lanes(); k++) {
-                clear(level, start.south(k * LANE));
+            if (rig.moving() != movingWorld(level)) {
+                continue;
             }
+            var start = start(level, i);
+            clear(level, start);
             level.setBlock(start, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
             for (int dx = 1; dx < LENGTH; dx++) {
                 PartHelper.setPart(level, start.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
@@ -1384,13 +1396,23 @@ public final class Testbed {
         return built;
     }
 
-    /** Where rig {@code index}'s lane starts: rigs before it take {@code lanes} lane slots each. */
+    /**
+     * Where rig {@code index}'s lane starts: a lane every {@link #LANE} blocks for the stationary rigs, every
+     * {@link #SPACING} blocks for the moving ones (in their own world).
+     */
     private static BlockPos start(ServerLevel level, int index) {
-        int slots = 0;
+        var rig = RIGS.get(index);
+        int slot = 0;
         for (int i = 0; i < index; i++) {
-            slots += RIGS.get(i).lanes();
+            slot += RIGS.get(i).moving() == rig.moving() ? 1 : 0;
         }
-        return new BlockPos(ORIGIN_X, groundY(level), ORIGIN_Z + slots * LANE);
+        return new BlockPos(ORIGIN_X, groundY(level), ORIGIN_Z + slot * (rig.moving() ? SPACING : LANE));
+    }
+
+    /** Whether this is the moving rigs' world (by its save folder's name). */
+    private static boolean movingWorld(ServerLevel level) {
+        var folder = level.getServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName();
+        return folder != null && MOVING_WORLD.equals(folder.toString());
     }
 
     /** Running loops of moving rigs, and whether each rig's Reset button was down last tick. */
@@ -1404,6 +1426,9 @@ public final class Testbed {
             return;
         }
         var level = server.overworld();
+        if (!movingWorld(level)) {
+            return;
+        }
         var data = data(level);
         for (int i = 0; i < RIGS.size(); i++) {
             var rig = RIGS.get(i);
@@ -1430,7 +1455,10 @@ public final class Testbed {
             var leverState = level.getBlockState(lever);
             boolean on = leverState.hasProperty(BlockStateProperties.POWERED) && leverState.getValue(BlockStateProperties.POWERED);
             var loop = LOOPS.get(rig.name());
-            if (on && (loop == null || loop.isDone())) {
+            var centre = Vec3.atCenterOf(start.east(16));
+            boolean near = level.players().stream().anyMatch(p -> p.position().closerThan(centre, NEAR));
+            // A cycle that has started finishes; a new one only starts with someone near (so its chunks are loaded).
+            if (on && near && (loop == null || loop.isDone())) {
                 var run = new RigRun(rig.name());
                 rig.cycle().accept(new Ctx(level, start, FREQ_BASE + i, null), run);
                 LOOPS.put(rig.name(), run.start(server));
