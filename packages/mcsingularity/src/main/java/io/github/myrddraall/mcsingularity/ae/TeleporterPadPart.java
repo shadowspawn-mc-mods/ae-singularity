@@ -107,10 +107,12 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private Box clientOutline;
     /** Client only: whether the pad shows its "linked" lights. */
     private boolean clientLinked;
-    /** Scans so far (not saved): each one tells clients to flash the centre glow. */
-    private int scans;
-    /** Client only: the last scan count seen (-1: none yet), when its flash started and how long it fades. */
-    private int clientScans = -1;
+    /** Flashes so far (not saved): each new one tells clients to flash the centre glow. */
+    private int flashes;
+    /** How long the last flash fades, in ticks. */
+    private int flashFade = 1;
+    /** Client only: the last flash count seen (-1: none yet), when its flash started and how long it fades. */
+    private int clientFlashes = -1;
     private long flashStart;
     private int flashLength;
 
@@ -413,11 +415,17 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
     }
 
-    /** Called on every scan (and swap): starts the cooldown and flashes the centre glow on clients. */
+    /** Called on every scan (and swap): starts the cooldown and flashes the centre glow, fading over it. */
     public void startCooldown(int ticks) {
         cooldown = ticks;
         cooldownMax = Math.max(1, ticks);
-        scans++;
+        flash(cooldownMax);
+    }
+
+    /** Flashes the centre glow on clients (a scan, or entities arriving); it fades over {@code fadeTicks}. */
+    public void flash(int fadeTicks) {
+        flashes++;
+        flashFade = Math.max(1, fadeTicks);
         if (getHost() != null) {
             getHost().markForUpdate();
         }
@@ -873,8 +881,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.writeVarInt(getRange());
         data.writeVarInt(getAreaDistance());
         data.writeBoolean(status == PadStatus.LINKED);
-        data.writeVarInt(scans);
-        data.writeVarInt(cooldownMax);
+        data.writeVarInt(flashes);
+        data.writeVarInt(flashFade);
     }
 
     @Override
@@ -886,13 +894,13 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         boolean linked = data.readBoolean();
         changed |= linked != clientLinked;
         clientLinked = linked;
-        int scanCount = data.readVarInt();
+        int flashCount = data.readVarInt();
         int fade = data.readVarInt();
-        if (clientScans >= 0 && scanCount != clientScans && getLevel() != null) {
+        if (clientFlashes >= 0 && flashCount != clientFlashes && getLevel() != null) {
             flashStart = getLevel().getGameTime();
             flashLength = Math.max(1, fade);
         }
-        clientScans = scanCount;
+        clientFlashes = flashCount;
         var pos = getPos();
         var side = getSide();
         clientOutline = show && pos != null && side != null
