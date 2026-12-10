@@ -769,23 +769,17 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         syncOutline();
     }
 
-    /** Side length the outline shows: a receive-only pad takes its sender's. */
-    public int getOutlineRange() {
-        if (getPadMode() == PadMode.RECEIVE_ONLY) {
-            var partner = getPartner();
-            if (partner != null) {
-                return partner.getRange();
-            }
-        }
-        return getRange();
+    /** Whether the outline is drawn: a receive-only pad has no area of its own. */
+    private boolean outlineShown() {
+        return showArea && getPadMode() != PadMode.RECEIVE_ONLY;
     }
 
     /** Sends the outline to clients when it has changed. */
-    public void syncOutline() {
+    private void syncOutline() {
         if (isClientSide() || getHost() == null) {
             return;
         }
-        int packed = showArea ? (getOutlineRange() << 8) | (getAreaDistance() << 1) | 1 : 0;
+        int packed = outlineShown() ? (getRange() << 8) | (getAreaDistance() << 1) | 1 : 0;
         if (packed != syncedOutline) {
             syncedOutline = packed;
             getHost().markForUpdate();
@@ -801,8 +795,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     @Override
     public void writeToStream(RegistryFriendlyByteBuf data) {
         super.writeToStream(data);
-        data.writeBoolean(showArea);
-        data.writeVarInt(getOutlineRange());
+        data.writeBoolean(outlineShown());
+        data.writeVarInt(getRange());
         data.writeVarInt(getAreaDistance());
     }
 

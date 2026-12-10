@@ -177,7 +177,6 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
             sendActivity = host.getSendActivity();
             receiveActivity = host.getReceiveActivity();
             showArea = host.isShowingArea();
-            host.syncOutline(); // a partner's range change reaches receive-only outlines here
 
             var partner = host.getPartner();
             hasPartner = partner != null;

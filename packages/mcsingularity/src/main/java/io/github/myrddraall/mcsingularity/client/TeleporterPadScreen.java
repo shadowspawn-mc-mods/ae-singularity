@@ -129,6 +129,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         sendButton.setVisibility(redstone && menu.padMode != PadMode.RECEIVE_ONLY);
         receiveButton.setVisibility(redstone);
         areaButton.setState(menu.showArea);
+        areaButton.setVisibility(menu.padMode != PadMode.RECEIVE_ONLY);
 
         setTextContent("mode_this", modeText(menu.padMode, menu.range));
         setTextContent("mode_other", modeText(menu.partnerPadMode, menu.partnerRange));

@@ -271,7 +271,7 @@ Phase 3 status (branch `feature/phase-3-ships`):
 - [x] Dev: `./gradlew runClient -PwithShips` adds Sable, Create and Create Aeronautics from Modrinth (dev only; never in GameTests, CI or the published jar). Testbed rig "ship": a ground pad bridged to a pad on a plank raft with a Physics Assembler.
 - [x] Hand tested: ship pad ↔ ground pad both ways, landing in the right spot while the ship moves
 - [x] Arrival rebase (as in the Waystones Sable addon) not needed: arrivals on a moving ship land right without it
-- [x] Area outline in world space: a button in the pad's screen turns it on or off per pad, and it stays until turned off. On a ship it moves and turns with the ship (the ship's render pose). A receive-only pad outlines its sender's size. Testbed rigs "boosted" (v3) and "ship" (v2) start with it on.
+- [x] Area outline in world space: a button in the pad's screen turns it on or off per pad, and it stays until turned off. On a ship it moves and turns with the ship (the ship's render pose). Receive-only pads have no area, so no outline or button. Testbed rigs "boosted" (v3) and "ship" (v2) start with it on.
 - [ ] Hand test the outline, on the ground and on a moving ship
 
 **Phase 4: Create contraption resilience**
