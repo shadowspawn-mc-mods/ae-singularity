@@ -100,13 +100,10 @@ public final class PadGridService implements IGridServiceProvider {
         if (levelA == null || levelB == null) {
             return;
         }
+        // The pads may be in different dimensions: a grid can span them through a Quantum Network
+        // Bridge. Each pad scans its own level; arrivals land in the partner's.
         a.setPartner(b);
         b.setPartner(a);
-        if (levelA != levelB) {
-            a.setStatus(PadStatus.DIFFERENT_DIMENSION);
-            b.setStatus(PadStatus.DIFFERENT_DIMENSION);
-            return;
-        }
         var mode = LinkRules.resolve(a.getPadMode(), b.getPadMode());
         if (mode == LinkMode.NONE) {
             a.setStatus(PadStatus.NO_LINK_MODE);
@@ -117,17 +114,17 @@ public final class PadGridService implements IGridServiceProvider {
         b.setStatus(PadStatus.LINKED);
 
         switch (mode) {
-            case ENTITY_ONEWAY_TO_B -> trySend(levelA, a, b);
-            case ENTITY_ONEWAY_TO_A -> trySend(levelA, b, a);
+            case ENTITY_ONEWAY_TO_B -> trySend(a, b);
+            case ENTITY_ONEWAY_TO_A -> trySend(b, a);
             case ENTITY_TWOWAY -> {
                 if (a.canSend() && b.canSend() && a.canReceive() && b.canReceive()
                         && a.canPay(scanCost(a)) && b.canPay(scanCost(b))) {
-                    trySwap(levelA, a, b);
+                    trySwap(a, b);
                 } else {
                     // Each side that is ready scans; one whose partner cannot take the arrivals
                     // just takes the scan cooldown. A send puts the sender on cooldown.
-                    trySend(levelA, a, b);
-                    trySend(levelA, b, a);
+                    trySend(a, b);
+                    trySend(b, a);
                 }
             }
             // Spatial swap is Phase 5. Until then a spatial pair does nothing.
@@ -138,7 +135,7 @@ public final class PadGridService implements IGridServiceProvider {
 
     /**
      * One-way: entities in {@code from}'s area go to {@code to}. Area size is the sender's range.
-     * Both pads are in {@code level} (checked by {@link #tickPair}).
+     * The pads may be in different levels: {@code from} scans its own, arrivals land in {@code to}'s.
      *
      * <p>Whenever the sender is ready and can pay for a scan, it pays and scans once. Entities found
      * are teleported at once: the sender pays the send cost, the receiver the receive cost, and the
@@ -146,7 +143,7 @@ public final class PadGridService implements IGridServiceProvider {
      * nothing (nothing there, the partner cannot receive, or either pad cannot pay) costs only the
      * scan and takes the scan cooldown.
      */
-    private void trySend(ServerLevel level, TeleporterPadPart from, TeleporterPadPart to) {
+    private void trySend(TeleporterPadPart from, TeleporterPadPart to) {
         if (!from.canSend()) {
             return;
         }
@@ -158,7 +155,7 @@ public final class PadGridService implements IGridServiceProvider {
             return; // no energy for a scan: wait until there is
         }
         from.pay(scan);
-        var found = EntityTransfer.scan(level, src);
+        var found = EntityTransfer.scan(from.getServerLevel(), src);
         long[] cost = LinkRules.transferCosts(costs(), side(from), true, side(to), false);
         if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
             from.consumePulse(false);
@@ -167,9 +164,9 @@ public final class PadGridService implements IGridServiceProvider {
         }
         from.consumePulse(true);
         to.consumeReceivePulse();
-        EntityTransfer.move(found, src, level, dst);
-        TeleportSickness.apply(found);
-        log("send", from, to, found);
+        var arrived = EntityTransfer.move(found, src, to.getServerLevel(), dst);
+        TeleportSickness.apply(arrived);
+        log("send", from, to, arrived);
         from.pay(cost[0]);
         to.pay(cost[1]);
         from.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), from));
@@ -182,7 +179,7 @@ public final class PadGridService implements IGridServiceProvider {
      * and receive. If nothing is found, or either pad cannot pay, both pay only their scans and
      * take the scan cooldown.
      */
-    private void trySwap(ServerLevel level, TeleporterPadPart a, TeleporterPadPart b) {
+    private void trySwap(TeleporterPadPart a, TeleporterPadPart b) {
         // Each side's entities land in an area the size of their own pad's range.
         var srcA = a.getArea(a.getRange());
         var srcB = b.getArea(b.getRange());
@@ -193,8 +190,8 @@ public final class PadGridService implements IGridServiceProvider {
         }
         a.pay(scanCost(a));
         b.pay(scanCost(b));
-        var foundA = EntityTransfer.scan(level, srcA);
-        var foundB = EntityTransfer.scan(level, srcB);
+        var foundA = EntityTransfer.scan(a.getServerLevel(), srcA);
+        var foundB = EntityTransfer.scan(b.getServerLevel(), srcB);
         boolean aSends = !foundA.isEmpty();
         boolean bSends = !foundB.isEmpty();
         long[] cost = LinkRules.transferCosts(costs(), side(a), aSends, side(b), bSends);
@@ -215,12 +212,13 @@ public final class PadGridService implements IGridServiceProvider {
         if (bSends) {
             a.consumeReceivePulse();
         }
-        EntityTransfer.move(foundA, srcA, level, dstB);
-        EntityTransfer.move(foundB, srcB, level, dstA);
-        TeleportSickness.apply(foundA);
-        TeleportSickness.apply(foundB);
-        log("swap", a, b, foundA);
-        log("swap", b, a, foundB);
+        // Both scans ran first, so A's arrivals at B are not sent straight back.
+        var arrivedB = EntityTransfer.move(foundA, srcA, b.getServerLevel(), dstB);
+        var arrivedA = EntityTransfer.move(foundB, srcB, a.getServerLevel(), dstA);
+        TeleportSickness.apply(arrivedB);
+        TeleportSickness.apply(arrivedA);
+        log("swap", a, b, arrivedB);
+        log("swap", b, a, arrivedA);
         a.pay(cost[0]);
         b.pay(cost[1]);
         a.startCooldown(aSends ? cooldown(Config.SEND_COOLDOWN.get(), a) : scanA);

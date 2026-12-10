@@ -11,7 +11,5 @@ public enum PadStatus {
     ERROR_FULL,
     /** Linked, but neither pad can send (both receive-only). */
     NO_LINK_MODE,
-    /** Linked across dimensions; cross-dimension transfer arrives in Phase 2. */
-    DIFFERENT_DIMENSION,
     LINKED
 }

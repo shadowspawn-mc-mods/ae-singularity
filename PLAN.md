@@ -182,7 +182,7 @@ Tracking where each singularity is breaks into three parts.
 - Placeholder model; lang
 - Done when: two pads on one cable network teleport a player and mobs in survival with correct costs
 
-Phase 1 status (branch `feature/phase-1-pad`): **done, closing out** (merge into `main`).
+Phase 1 status (branch `feature/phase-1-pad`): **done**, merged in #3.
 - [x] `core` rules with JUnit tests: area (with booster offset), transfer mapping, link modes, costs, card factors, cell parallelism, cooldowns, redstone modes
 - [x] `TeleporterPadPart`:
   - singularity, mode-component and energy-cell slots
@@ -241,6 +241,17 @@ Phase 1 status (branch `feature/phase-1-pad`): **done, closing out** (merge into
   - pads joined by a QNB pair in two dimensions
   - breaking the bridge drops the link
 - Done when: Overworld↔Nether teleport works through a quantum ring pair
+
+Phase 2 status (branch `feature/phase-2-cross-dimension`): **done**.
+- [x] Pads pair across dimensions whenever their grid spans them (Quantum Network Bridge); each pad scans its own level and arrivals land in the partner's. The "different dimension" status is gone.
+- [x] Cross-dimension moves use `Entity.changeDimension(DimensionTransition)`. It carries riders and remounts them, keeps speed and facing, and places a portal ticket at the arrival spot. Same-dimension moves still use `teleportTo`, which moves riders too.
+- [x] Riders: the vehicle is scanned and its riders go with it, staying mounted; all of them get the sickness. A vehicle with an immune rider is not sent.
+- [x] GameTests:
+  - a pig with a chicken rider goes Overworld → Nether through a bridge, still mounted, both sick
+  - taking the bridge's singularity out drops the link
+  - riders stay mounted in the same dimension
+- [x] Testbed rig "nether": an Overworld pad bridged to a pad in a glass room in the Nether. The Nether chunk is force-loaded, both pads send.
+- [x] Hand tested in the dev client: player through the bridge to the Nether and back
 
 **Phase 3: Pose tracking and Sable / Aeronautics**
 - `PoseResolver` SPI; world-position `TransferMath` (no rotation)

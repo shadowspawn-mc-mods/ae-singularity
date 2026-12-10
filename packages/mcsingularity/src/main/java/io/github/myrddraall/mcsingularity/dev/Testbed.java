@@ -13,6 +13,7 @@ import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
 import appeng.core.definitions.ItemDefinition;
 import appeng.api.ids.AEComponents;
+import appeng.blockentity.qnb.QuantumBridgeBlockEntity;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
@@ -27,7 +28,10 @@ import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.LeverBlock;
@@ -172,9 +176,71 @@ public final class Testbed {
             }
             c.pad(c.padB(), null);
         });
+        rig("nether", 1, new String[] { "To the Nether", "via a Quantum", "Bridge. Both", "pads send" }, c -> {
+            var level = c.level();
+            var nether = level.getServer().getLevel(Level.NETHER);
+            if (nether == null) {
+                return;
+            }
+            // Overworld: pad A, and a bridge ring standing on the far side of the lane.
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            var linkA = c.at(5).above(2).south(2);
+            PartHelper.setPart(level, c.at(5).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(level, c.at(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            bridgeRing(level, linkA);
+
+            // Nether: a glass room at the same x/z with an energy cell, cable, a ring and pad B. Its
+            // chunk stays loaded, or the bridge would drop whenever nobody is in the Nether.
+            var base = new BlockPos(c.start().getX(), 70, c.start().getZ());
+            var chunk = new ChunkPos(base);
+            nether.setChunkForced(chunk.x, chunk.z, true);
+            for (int dx = -2; dx <= LENGTH + 1; dx++) {
+                for (int dz = -2; dz <= 3; dz++) {
+                    for (int dy = -1; dy <= 5; dy++) {
+                        boolean shell = dy == -1 || dy == 5 || dx == -2 || dx == LENGTH + 1 || dz == -2 || dz == 3;
+                        nether.setBlock(base.offset(dx, dy, dz), (dy == -1 ? Blocks.SMOOTH_STONE
+                                : shell ? Blocks.GLASS : Blocks.AIR).defaultBlockState(), 3);
+                    }
+                }
+            }
+            nether.setBlock(base, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+            for (int dx = 1; dx < LENGTH; dx++) {
+                PartHelper.setPart(nether, base.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            }
+            PartHelper.setPart(nether, base.east(5).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            PartHelper.setPart(nether, base.east(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+            var linkB = base.east(5).above(2).south(2);
+            bridgeRing(nether, linkB);
+            new Ctx(nether, base, c.freq()).pad(base.east(2), AEItems.CELL_COMPONENT_1K);
+            sign(nether, base.west(1).north(1), new String[] { "Back to the", "Overworld: step", "on the pad", "" });
+
+            // The rings form over the next ticks; give both chambers the same singularity after.
+            var server = level.getServer();
+            server.tell(new TickTask(server.getTickCount() + 10, () -> {
+                var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
+                QuantumBridgeBlockEntity.assignFrequency(singularity);
+                for (var end : new Object[][] { { level, linkA }, { nether, linkB } }) {
+                    if (((ServerLevel) end[0]).getBlockEntity((BlockPos) end[1]) instanceof QuantumBridgeBlockEntity core) {
+                        core.getExposedInventoryForSide(Direction.SOUTH).addItems(singularity.copy());
+                    }
+                }
+            }));
+        });
     }
 
     private Testbed() {
+    }
+
+    /** A Quantum Network Bridge: a link chamber with 8 rings around it in the x-y plane. */
+    private static void bridgeRing(ServerLevel level, BlockPos link) {
+        level.setBlock(link, AEBlocks.QUANTUM_LINK.block().defaultBlockState(), 3);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (dx != 0 || dy != 0) {
+                    level.setBlock(link.offset(dx, dy, 0), AEBlocks.QUANTUM_RING.block().defaultBlockState(), 3);
+                }
+            }
+        }
     }
 
     private static void rig(String name, int version, String[] sign, Consumer<Ctx> build) {

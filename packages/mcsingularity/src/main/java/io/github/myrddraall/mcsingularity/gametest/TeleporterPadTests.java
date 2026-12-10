@@ -571,6 +571,24 @@ public final class TeleporterPadTests {
         helper.succeed();
     }
 
+    /** A vehicle goes with its rider still mounted, and both get the sickness. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void ridersStayMounted(GameTestHelper helper) {
+        buildNetwork(helper);
+        placePad(helper, 2, 79L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 8, 79L, null);
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        var chicken = helper.spawnWithNoFreeWill(EntityType.CHICKEN, new BlockPos(2, 2, 2));
+        chicken.startRiding(pig, true);
+        helper.runAfterDelay(30, () -> {
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(8, 2, 2));
+            helper.assertTrue(chicken.getVehicle() == pig, "rider " + chicken.getVehicle());
+            helper.assertTrue(pig.hasEffect(ModRegistries.TELEPORT_SICKNESS), "pig not sick");
+            helper.assertTrue(chicken.hasEffect(ModRegistries.TELEPORT_SICKNESS), "rider not sick");
+            helper.succeed();
+        });
+    }
+
     /** Up to 3 Wireless Boosters; each pushes the area one block further from the pad face. */
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void wirelessBoostersPushTheArea(GameTestHelper helper) {
