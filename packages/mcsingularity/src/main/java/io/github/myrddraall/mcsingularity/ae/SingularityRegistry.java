@@ -2,6 +2,7 @@ package io.github.myrddraall.mcsingularity.ae;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,6 +55,11 @@ public final class SingularityRegistry extends SavedData {
 
     /** Server pads in the world right now. Not saved. */
     private static final Set<TeleporterPadPart> LIVE = new HashSet<>();
+    /** Live pads by frequency and by end id, rebuilt when a pad comes, goes or changes singularity; null: stale. */
+    @Nullable
+    private static Map<Long, Integer> liveCounts;
+    @Nullable
+    private static Map<UUID, TeleporterPadPart> liveById;
     /** Pads that left the world this tick, checked at the end of it. */
     private static final List<Left> LEFT = new ArrayList<>();
 
@@ -61,17 +67,59 @@ public final class SingularityRegistry extends SavedData {
     }
 
     private final Map<UUID, End> ends = new LinkedHashMap<>();
+    /** {@link #ends} by frequency. */
+    private final Map<Long, Map<UUID, End>> byFreq = new HashMap<>();
+
+    @Nullable
+    private End put(End end) {
+        byFreq.computeIfAbsent(end.freq(), f -> new LinkedHashMap<>()).put(end.id(), end);
+        var old = ends.put(end.id(), end);
+        if (old != null && old.freq() != end.freq()) {
+            unindex(old);
+        }
+        return old;
+    }
+
+    @Nullable
+    private End remove(UUID id) {
+        var old = ends.remove(id);
+        if (old != null) {
+            unindex(old);
+        }
+        return old;
+    }
+
+    private void unindex(End end) {
+        var pair = byFreq.get(end.freq());
+        if (pair != null) {
+            pair.remove(end.id());
+            if (pair.isEmpty()) {
+                byFreq.remove(end.freq());
+            }
+        }
+    }
+
+    private Map<UUID, End> ofFreq(long freq) {
+        return byFreq.getOrDefault(freq, Map.of());
+    }
+
+    private static void invalidate() {
+        liveCounts = null;
+        liveById = null;
+    }
 
     // ---- Events from pads ----------------------------------------------------------------------
 
     static void added(TeleporterPadPart pad) {
         LIVE.add(pad);
+        invalidate();
         record(pad);
     }
 
     /** The pad left the world: unloaded, broken, or picked up. Which one is decided at the end of the tick. */
     static void removed(TeleporterPadPart pad) {
         LIVE.remove(pad);
+        invalidate();
         var id = pad.getEndId();
         var level = pad.getServerLevel();
         var pos = pad.getPos();
@@ -82,10 +130,11 @@ public final class SingularityRegistry extends SavedData {
 
     /** The pad's singularity dropped as an item, or was taken out: that end is gone. */
     static void forget(TeleporterPadPart pad, @Nullable UUID id) {
+        invalidate();
         var level = pad.getServerLevel();
         if (id != null && level != null) {
             var registry = get(level.getServer());
-            var gone = registry.ends.remove(id);
+            var gone = registry.remove(id);
             if (gone != null) {
                 LOG.debug("Singularity {} end {} left its pad at {}", Long.toHexString(gone.freq()), id, gone.pos());
                 registry.setDirty();
@@ -95,6 +144,7 @@ public final class SingularityRegistry extends SavedData {
 
     /** Writes the pad's current place, as a placed end. */
     static void record(TeleporterPadPart pad) {
+        invalidate();
         var level = pad.getServerLevel();
         var pos = pad.getPos();
         long freq = pad.getFrequency();
@@ -104,37 +154,54 @@ public final class SingularityRegistry extends SavedData {
         var id = pad.ensureEndId();
         var world = pad.getSpace().toWorld(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
         var registry = get(level.getServer());
-        var old = registry.ends.put(id, new End(id, freq, level.dimension(), pos.immutable(), world, State.PLACED,
-                level.getGameTime()));
+        var end = new End(id, freq, level.dimension(), pos.immutable(), world, State.PLACED, level.getGameTime());
+        var old = registry.put(end);
         if (old == null || old.state() != State.PLACED || !old.pos().equals(pos)) {
             LOG.debug("Singularity {} end {} placed at {} {}", Long.toHexString(freq), id, level.dimension().location(), pos);
         }
         registry.prune(freq);
-        registry.setDirty();
+        // The once-a-second refresh of an unmoved pad changes only lastSeen: not worth a save.
+        if (old == null || !old.equals(new End(old.id(), end.freq(), end.dimension(), end.pos(), end.world(),
+                end.state(), old.lastSeen()))) {
+            registry.setDirty();
+        }
     }
 
     // ---- Queries -------------------------------------------------------------------------------
 
     /** Pads holding this pair that are in the world right now, on any grid. */
     public static int liveCount(long freq) {
-        int n = 0;
-        for (var pad : LIVE) {
-            if (pad.getFrequency() == freq) {
-                n++;
+        if (liveCounts == null) {
+            var counts = new HashMap<Long, Integer>();
+            for (var pad : LIVE) {
+                counts.merge(pad.getFrequency(), 1, Integer::sum);
             }
+            liveCounts = counts;
         }
-        return n;
+        return liveCounts.getOrDefault(freq, 0);
+    }
+
+    /**
+     * Ends of this pair the registry knows of: placed (loaded or not) or in transit. A pair has two; more means
+     * copies, even ones in unloaded chunks.
+     */
+    public static int endCount(MinecraftServer server, long freq) {
+        return get(server).ofFreq(freq).size();
     }
 
     /** The pad holding this end, if it is in the world right now (its chunk is loaded). */
     @Nullable
     public static TeleporterPadPart livePad(UUID id) {
-        for (var pad : LIVE) {
-            if (id.equals(pad.getEndId())) {
-                return pad;
+        if (liveById == null) {
+            var byId = new HashMap<UUID, TeleporterPadPart>();
+            for (var pad : LIVE) {
+                if (pad.getEndId() != null) {
+                    byId.put(pad.getEndId(), pad);
+                }
             }
+            liveById = byId;
         }
-        return null;
+        return liveById.get(id);
     }
 
     /** The other end of the pad's pair, preferring a placed one; null if its singularity is in no pad. */
@@ -147,8 +214,8 @@ public final class SingularityRegistry extends SavedData {
         }
         var id = pad.getEndId();
         End best = null;
-        for (var end : get(level.getServer()).ends.values()) {
-            if (end.freq() == freq && !end.id().equals(id)
+        for (var end : get(level.getServer()).ofFreq(freq).values()) {
+            if (!end.id().equals(id)
                     && (best == null || best.state() == State.IN_TRANSIT && end.state() == State.PLACED)) {
                 best = end;
             }
@@ -175,7 +242,7 @@ public final class SingularityRegistry extends SavedData {
                     continue; // its chunk unloaded: still placed there
                 }
                 // The block is gone but the singularity was not dropped: a contraption took it.
-                registry.ends.put(end.id(), new End(end.id(), end.freq(), end.dimension(), end.pos(), end.world(),
+                registry.put(new End(end.id(), end.freq(), end.dimension(), end.pos(), end.world(),
                         State.IN_TRANSIT, left.level().getGameTime()));
                 LOG.debug("Singularity {} end {} in transit from {}", Long.toHexString(end.freq()), end.id(), end.pos());
                 registry.setDirty();
@@ -192,29 +259,20 @@ public final class SingularityRegistry extends SavedData {
     public static void onServerStopped(ServerStoppedEvent event) {
         LIVE.clear();
         LEFT.clear();
+        invalidate();
     }
 
     private static boolean isLive(UUID id) {
-        for (var pad : LIVE) {
-            if (id.equals(pad.getEndId())) {
-                return true;
-            }
-        }
-        return false;
+        return livePad(id) != null;
     }
 
     /** A pair has two ends; drop stale in-transit ones (a contraption broke and its pad is gone). */
     private void prune(long freq) {
-        var ofPair = new ArrayList<End>();
-        for (var end : ends.values()) {
-            if (end.freq() == freq) {
-                ofPair.add(end);
-            }
-        }
+        var ofPair = new ArrayList<>(ofFreq(freq).values());
         ofPair.stream().filter(e -> e.state() == State.IN_TRANSIT)
                 .sorted(Comparator.comparingLong(End::lastSeen))
                 .limit(Math.max(0, ofPair.size() - 2))
-                .forEach(e -> ends.remove(e.id()));
+                .forEach(e -> remove(e.id()));
     }
 
     // ---- Persistence ---------------------------------------------------------------------------
@@ -233,7 +291,7 @@ public final class SingularityRegistry extends SavedData {
             }
             var id = e.getUUID("id");
             var state = "IN_TRANSIT".equals(e.getString("state")) ? State.IN_TRANSIT : State.PLACED;
-            registry.ends.put(id, new End(id, e.getLong("freq"), ResourceKey.create(Registries.DIMENSION, dim),
+            registry.put(new End(id, e.getLong("freq"), ResourceKey.create(Registries.DIMENSION, dim),
                     BlockPos.of(e.getLong("pos")), new Vec3d(e.getDouble("x"), e.getDouble("y"), e.getDouble("z")),
                     state, e.getLong("lastSeen")));
         }

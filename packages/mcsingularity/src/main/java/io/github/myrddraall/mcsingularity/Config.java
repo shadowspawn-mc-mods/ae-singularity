@@ -97,6 +97,11 @@ public final class Config {
             .comment("The immunity also stops nether and end portals")
             .define("sicknessBlocksPortals", false);
 
+    public static final ModConfigSpec.BooleanValue PLAYERS_MUST_SNEAK = B
+            .comment("Entity pads send a player only while they sneak (and a vehicle only if every player on it sneaks),",
+                    "so nobody is moved by a pad they just walked over. Spatial swaps are not affected.")
+            .define("playersMustSneak", false);
+
     static { B.pop(); }
 
     public static final ModConfigSpec SPEC = B.build();

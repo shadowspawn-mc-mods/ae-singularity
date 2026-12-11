@@ -876,6 +876,53 @@ public final class Testbed {
                     .act("crane back", () -> press(level, crane.button()))
                     .await("crane back", 400, () -> step(level, crane.sequencer()) == -1).waitTicks(40);
         });
+
+        // Review fixes (2026-12-11). Safe landing: B's arrival cube has a floor of bottom slabs; whatever A sends lands
+        // on top of them, never inside.
+        rig("safe_landing", 1, new String[] { "Safe landing:", "step in A's 3x3:", "land ON B's slabs", "not in them" }, c -> {
+            var level = c.level();
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_4K).toggleShowArea();
+            c.pad(c.padB(), null);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    level.setBlock(c.padB().offset(dx, 1, dz), Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), 3);
+                }
+            }
+        });
+        // Spatial edges: the torch in A's cube hangs on a stone just outside it, so on the swap it drops as an item;
+        // the item frame hangs on a stone inside the cube, so it goes with it, diamond and all.
+        rig("spatial_edges", 1, new String[] { "Spatial edges:", "button: torch", "drops, the frame", "goes with wall" }, c -> {
+            var level = c.level();
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            var b = c.pad(c.padB(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            for (var pad : new TeleporterPadPart[] { a, b }) {
+                pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+                pad.toggleShowArea();
+            }
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            c.button(c.padA());
+            var torch = c.padA().above(2).north();
+            level.setBlock(torch.north(), Blocks.STONE.defaultBlockState(), 3); // outside the cube
+            level.setBlock(torch, Blocks.WALL_TORCH.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.WallTorchBlock.FACING, Direction.SOUTH), 3);
+            var wall = c.padA().above().east();
+            level.setBlock(wall, Blocks.STONE.defaultBlockState(), 3); // inside the cube
+            var frame = new net.minecraft.world.entity.decoration.ItemFrame(level, wall.west(), Direction.WEST);
+            frame.setItem(new ItemStack(Items.DIAMOND), false);
+            level.addFreshEntity(frame);
+        });
+        // Item frames stay: an entity pad leaves the frame on the wall in its area; whoever steps on goes.
+        rig("frames_stay", 1, new String[] { "Item frames stay:", "step on A: you", "go, the frame", "on the wall stays" }, c -> {
+            var level = c.level();
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
+            c.pad(c.padB(), null);
+            var wall = c.padA().above().south();
+            level.setBlock(wall, Blocks.STONE.defaultBlockState(), 3);
+            var frame = new net.minecraft.world.entity.decoration.ItemFrame(level, c.padA().above(), Direction.NORTH);
+            frame.setItem(new ItemStack(Items.DIAMOND), false);
+            level.addFreshEntity(frame);
+        });
     }
 
     private Testbed() {

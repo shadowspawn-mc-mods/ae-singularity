@@ -4,13 +4,17 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 
 import org.jetbrains.annotations.Nullable;
 
 import appeng.api.ids.AETags;
 import io.github.myrddraall.mcsingularity.MCSingularity;
+import dev.ryanhcode.sable.companion.SableCompanion;
 import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
+import io.github.myrddraall.mcsingularity.core.PadStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -74,26 +78,36 @@ public final class SpatialSwap {
                 && Math.abs(minA.getZ() - minB.getZ()) < size;
     }
 
-    /** Swaps two cubes, each in its own pad's grid only. */
+    /** Swaps two cubes, each in its own pad's grid only, with no protection checks. */
     public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, ServerLevel levelB,
             BlockPos minB, PadSpace spaceB, int size) {
         return swap(levelA, minA, spaceA, OWN_GRID, levelB, minB, spaceB, OWN_GRID, size, List.of());
+    }
+
+    /** Swaps two cubes with no protection checks. */
+    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, Cells cellsA,
+            ServerLevel levelB, BlockPos minB, PadSpace spaceB, Cells cellsB, int size, Collection<Slot> keep) {
+        return swap(levelA, minA, spaceA, cellsA, Protection.ANYWHERE, levelB, minB, spaceB, cellsB,
+                Protection.ANYWHERE, size, keep);
     }
 
     /**
      * Swaps the cube of side {@code size} at {@code minA} in level A with the one at {@code minB} in level B. Each
      * cell finds its block through its side's {@code Cells}, so a pad on a ship reaches the world or another ship.
      * Each block is taken at most once: a cell whose block another cell (on either side) already took stays, and so
-     * does its partner cell. Blocks in {@code keep} (the two pads) never move.
+     * does its partner cell. Blocks in {@code keep} (the two pads) never move. A cell whose block either side's
+     * owner may not change ({@code allowedA}, {@code allowedB}: claims, spawn protection, the world border) stays,
+     * and so does its partner cell; so do the entities standing in it.
      *
      * @return the entities that arrived on either side, with their passengers
      */
     public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, Cells cellsA,
-            ServerLevel levelB, BlockPos minB, PadSpace spaceB, Cells cellsB, int size, Collection<Slot> keep) {
+            Predicate<BlockPos> allowedA, ServerLevel levelB, BlockPos minB, PadSpace spaceB, Cells cellsB,
+            Predicate<BlockPos> allowedB, int size, Collection<Slot> keep) {
         var boxA = box(minA, size);
         var boxB = box(minB, size);
-        var entitiesA = EntityTransfer.scan(levelA, boxA, spaceA);
-        var entitiesB = EntityTransfer.scan(levelB, boxB, spaceB);
+        var entitiesA = EntityTransfer.scan(levelA, boxA, spaceA, EntityTransfer.Kind.SPATIAL, allowedA);
+        var entitiesB = EntityTransfer.scan(levelB, boxB, spaceB, EntityTransfer.Kind.SPATIAL, allowedB);
         var taken = new HashSet<Slot>(keep);
 
         var cells = new ArrayList<Slot[]>();
@@ -119,7 +133,7 @@ public final class SpatialSwap {
             }
             var fromA = capture(levelA, a);
             var fromB = capture(levelB, b);
-            if (!fromA.isAir() || !fromB.isAir()) {
+            if ((!fromA.isAir() || !fromB.isAir()) && allowedA.test(a) && allowedB.test(b)) {
                 taken.add(slotA);
                 taken.add(slotB);
                 pairs.add(new Pair(a, fromA, b, fromB));
@@ -140,16 +154,20 @@ public final class SpatialSwap {
         }
 
         var arrived = new ArrayList<Entity>();
-        arrived.addAll(EntityTransfer.move(entitiesA, boxA, spaceA, levelB, boxB, spaceB));
-        arrived.addAll(EntityTransfer.move(entitiesB, boxB, spaceB, levelA, boxA, spaceA));
+        arrived.addAll(EntityTransfer.move(entitiesA, boxA, spaceA, levelB, boxB, spaceB, allowedB));
+        arrived.addAll(EntityTransfer.move(entitiesB, boxB, spaceB, levelA, boxA, spaceA, allowedA));
         return arrived;
     }
 
     /**
-     * Not in AE2's spatial blacklist or our own tag, and breakable (no bedrock). Other teleporter pads move with their
-     * blocks; the two doing the swap are never in the areas ({@code PadGridService} refuses that as interference).
+     * Inside the world (see {@link #insideWorld}), not in AE2's spatial blacklist or our own tag, and breakable (no
+     * bedrock). Other teleporter pads move with their blocks; the two doing the swap are never in the areas
+     * ({@code PadGridService} refuses that as interference).
      */
     public static boolean movable(ServerLevel level, BlockPos pos) {
+        if (!insideWorld(level, pos)) {
+            return false;
+        }
         var state = level.getBlockState(pos);
         if (state.isAir()) {
             return true;
@@ -158,6 +176,53 @@ public final class SpatialSwap {
             return false;
         }
         return true;
+    }
+
+    /**
+     * Whether a block may be placed or taken here: within the build height, and for a place in the world (not on a
+     * Sable ship, whose blocks sit in plot chunks far away) also below the dimension's logical height (the Nether
+     * roof) and inside the world border. A block sent outside the build height would be lost: the game refuses to
+     * place it.
+     */
+    public static boolean insideWorld(ServerLevel level, BlockPos pos) {
+        if (level.isOutsideBuildHeight(pos)) {
+            return false;
+        }
+        if (SableCompanion.INSTANCE.getContaining(level, pos) != null) {
+            return true;
+        }
+        return pos.getY() < level.getMinBuildHeight() + level.dimensionType().logicalHeight()
+                && level.getWorldBorder().isWithinBounds(pos);
+    }
+
+    /**
+     * Interference between two cubes in one level, as {@code PadStatus.INTERFERE_*} bits from A's point of view
+     * (0: none), found from the blocks their cells resolve to, so it holds for cubes in different grids (a ship's and
+     * the world's): the cubes share a block, A's pad is among B's blocks, or B's pad among A's.
+     */
+    public static int interference(ServerLevel level, BlockPos minA, Cells cellsA, BlockPos padA, BlockPos minB,
+            Cells cellsB, BlockPos padB, int size) {
+        Set<BlockPos> a = new HashSet<>();
+        Set<BlockPos> b = new HashSet<>();
+        for (int dx = 0; dx < size; dx++) {
+            for (int dy = 0; dy < size; dy++) {
+                for (int dz = 0; dz < size; dz++) {
+                    a.add(cellsA.slot(minA.offset(dx, dy, dz)).immutable());
+                    b.add(cellsB.slot(minB.offset(dx, dy, dz)).immutable());
+                }
+            }
+        }
+        int causes = 0;
+        if (a.stream().anyMatch(b::contains)) {
+            causes |= PadStatus.INTERFERE_OVERLAP;
+        }
+        if (b.contains(padA)) {
+            causes |= PadStatus.INTERFERE_SELF_IN_PARTNER_AREA;
+        }
+        if (a.contains(padB)) {
+            causes |= PadStatus.INTERFERE_PARTNER_IN_SELF_AREA;
+        }
+        return causes;
     }
 
     /** How far from the slots to look for contraptions whose controller might be among them. */
@@ -240,10 +305,17 @@ public final class SpatialSwap {
         }
     }
 
-    /** With everything in place: fit the block to its new neighbours and tell them it changed. */
+    /**
+     * With everything in place: fit the block to its new neighbours and tell them it changed. A block that cannot
+     * stay without what it hung on (a torch whose wall did not come along) breaks and drops, as it would in play.
+     */
     private static void settle(ServerLevel level, BlockPos pos) {
         var state = level.getBlockState(pos);
         var fitted = Block.updateFromNeighbourShapes(state, level, pos);
+        if (fitted.isAir() && !state.isAir()) {
+            level.destroyBlock(pos, true);
+            return;
+        }
         if (fitted != state) {
             level.setBlock(pos, fitted, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             state = fitted;

@@ -7,6 +7,7 @@ import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
 import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.data.PackOutput;
@@ -14,6 +15,8 @@ import net.minecraft.data.recipes.RecipeCategory;
 import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.data.recipes.ShapedRecipeBuilder;
+import net.minecraft.data.tags.EntityTypeTagsProvider;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
@@ -50,6 +53,7 @@ public final class ModDataGen {
         var files = event.getExistingFileHelper();
         gen.addProvider(event.includeServer(), new Recipes(output, lookup));
         gen.addProvider(event.includeServer(), new BlockTags(output, lookup, files));
+        gen.addProvider(event.includeServer(), new EntityTags(output, lookup, files));
         gen.addProvider(event.includeClient(), new ItemModels(output, files));
     }
 
@@ -105,6 +109,18 @@ public final class ModDataGen {
         protected void addTags(HolderLookup.Provider provider) {
             // Blocks a spatial swap leaves where they are. Empty: packs and other mods fill it.
             tag(SpatialSwap.IMMOVABLE);
+        }
+    }
+
+    private static final class EntityTags extends EntityTypeTagsProvider {
+        EntityTags(PackOutput output, CompletableFuture<HolderLookup.Provider> lookup, ExistingFileHelper files) {
+            super(output, lookup, MCSingularity.MODID, files);
+        }
+
+        @Override
+        protected void addTags(HolderLookup.Provider provider) {
+            // Entities no pad moves. The ender dragon: sent out of the End, the End makes a new one.
+            tag(EntityTransfer.BLACKLIST).add(EntityType.ENDER_DRAGON);
         }
     }
 
