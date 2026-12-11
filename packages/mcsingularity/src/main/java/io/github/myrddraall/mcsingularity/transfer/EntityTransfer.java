@@ -10,6 +10,8 @@ import io.github.myrddraall.mcsingularity.core.TransferMath;
 import io.github.myrddraall.mcsingularity.core.Vec3d;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -29,12 +31,18 @@ public final class EntityTransfer {
      * them out of ship plots), so each one's position is converted into the pad's grid to test it.
      */
     public static List<Entity> scan(ServerLevel level, Box area, PadSpace space) {
+        return scan(level, area, space, false);
+    }
+
+    /** As {@link #scan(ServerLevel, Box, PadSpace)}; with {@code onlyItems}, only dropped items and XP orbs. */
+    public static List<Entity> scan(ServerLevel level, Box area, PadSpace space, boolean onlyItems) {
         if (level == null || area == null) {
             return List.of();
         }
         var w = space.worldBounds(area);
         var aabb = new AABB(w.minX(), w.minY(), w.minZ(), w.maxX(), w.maxY(), w.maxZ());
         return level.getEntities((Entity) null, aabb, e -> e.isAlive()
+                && (!onlyItems || e instanceof ItemEntity || e instanceof ExperienceOrb)
                 && space.touches(area, centre(e), e.getBbWidth(), e.getBbHeight())
                 && !e.isSpectator()
                 && !e.isPassenger()

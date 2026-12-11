@@ -175,35 +175,14 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     }
 
     public PadMode getPadMode() {
-        var stack = modeInv.getStackInSlot(0);
-        if (AEItems.SPATIAL_2_CELL_COMPONENT.is(stack) || AEItems.SPATIAL_16_CELL_COMPONENT.is(stack)
-                || AEItems.SPATIAL_128_CELL_COMPONENT.is(stack)) {
-            return PadMode.SPATIAL;
-        }
-        if (AEItems.CELL_COMPONENT_1K.is(stack) || AEItems.CELL_COMPONENT_4K.is(stack)
-                || AEItems.CELL_COMPONENT_16K.is(stack) || AEItems.CELL_COMPONENT_64K.is(stack)
-                || AEItems.CELL_COMPONENT_256K.is(stack)) {
-            return PadMode.ENTITY;
-        }
-        return PadMode.RECEIVE_ONLY;
+        var c = ModeComponents.of(modeInv.getStackInSlot(0));
+        return c == null ? PadMode.RECEIVE_ONLY : c.mode();
     }
 
     /** Side length of the area cube. */
     public int getRange() {
-        var stack = modeInv.getStackInSlot(0);
-        if (AEItems.CELL_COMPONENT_4K.is(stack) || AEItems.SPATIAL_16_CELL_COMPONENT.is(stack)) {
-            return 3;
-        }
-        if (AEItems.CELL_COMPONENT_16K.is(stack) || AEItems.SPATIAL_128_CELL_COMPONENT.is(stack)) {
-            return 5;
-        }
-        if (AEItems.CELL_COMPONENT_64K.is(stack)) {
-            return 7;
-        }
-        if (AEItems.CELL_COMPONENT_256K.is(stack)) {
-            return 9;
-        }
-        return 1;
+        var c = ModeComponents.of(modeInv.getStackInSlot(0));
+        return c == null ? 1 : c.range();
     }
 
     public int getEnergyCards() {
@@ -1103,10 +1082,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private static final class ModeFilter implements IAEItemFilter {
         @Override
         public boolean allowInsert(InternalInventory inv, int slot, ItemStack stack) {
-            return AEItems.CELL_COMPONENT_1K.is(stack) || AEItems.CELL_COMPONENT_4K.is(stack)
-                    || AEItems.CELL_COMPONENT_16K.is(stack) || AEItems.CELL_COMPONENT_64K.is(stack)
-                    || AEItems.CELL_COMPONENT_256K.is(stack) || AEItems.SPATIAL_2_CELL_COMPONENT.is(stack)
-                    || AEItems.SPATIAL_16_CELL_COMPONENT.is(stack) || AEItems.SPATIAL_128_CELL_COMPONENT.is(stack);
+            return ModeComponents.of(stack) != null;
         }
     }
 

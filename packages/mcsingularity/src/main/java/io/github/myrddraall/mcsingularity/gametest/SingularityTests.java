@@ -11,6 +11,7 @@ import io.github.myrddraall.mcsingularity.ae.SingularityRegistry;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -40,7 +41,7 @@ public final class SingularityTests {
     public static void movedPadRelinks(GameTestHelper helper) {
         network(helper, 2, 10);
         var stay = pad(helper, 2, 2, 901L);
-        stay.getModeInventory().insertItem(0, AEItems.CELL_COMPONENT_1K.stack(), false); // a pair needs a sender
+        stay.getModeInventory().insertItem(0, new ItemStack(ModRegistries.ENTITY_COMPONENT_1K.get()), false); // a pair needs a sender
         var moving = pad(helper, 8, 2, 901L);
         var from = helper.absolutePos(new BlockPos(8, 1, 2));
         var to = helper.absolutePos(new BlockPos(3, 2, 2)); // on the cable at x=3
@@ -89,7 +90,7 @@ public final class SingularityTests {
     public static void brokenPadLeavesPartnerMissing(GameTestHelper helper) {
         network(helper, 2, 10);
         var stay = pad(helper, 2, 2, 902L);
-        stay.getModeInventory().insertItem(0, AEItems.CELL_COMPONENT_1K.stack(), false);
+        stay.getModeInventory().insertItem(0, new ItemStack(ModRegistries.ENTITY_COMPONENT_1K.get()), false);
         pad(helper, 8, 2, 902L);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(stay.getStatus() == PadStatus.LINKED, "linked first"))

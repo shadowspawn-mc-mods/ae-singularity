@@ -19,7 +19,9 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.ItemLike;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
 import net.neoforged.neoforge.common.data.BlockTagsProvider;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
@@ -33,6 +35,7 @@ public final class ModDataGen {
     /** AE2's tag for glass cable in any colour. */
     private static final TagKey<Item> GLASS_CABLE = ItemTags
             .create(ResourceLocation.fromNamespaceAndPath("ae2", "glass_cable"));
+    private static final TagKey<Item> FLUIX_DUST = ItemTags.create(ResourceLocation.fromNamespaceAndPath("c", "dusts/fluix"));
 
     private ModDataGen() {}
 
@@ -71,6 +74,25 @@ public final class ModDataGen {
                     .define('A', Ingredient.of(AEBlocks.ENERGY_ACCEPTOR, AEParts.ENERGY_ACCEPTOR))
                     .unlockedBy("has_quantum_link", has(AEBlocks.QUANTUM_LINK))
                     .save(output, MCSingularity.id("teleporter_pad"));
+
+            // Entity components follow AE2's spatial components: ender pearls for fluix pearls, fluix dust for
+            // glowstone. Each tier takes four of the one below.
+            ItemLike previous = null;
+            for (var component : ModRegistries.ENTITY_COMPONENTS) {
+                var recipe = ShapedRecipeBuilder.shaped(RecipeCategory.MISC, component.get())
+                        .pattern("aba")
+                        .pattern("bcb")
+                        .pattern("aba")
+                        .define('a', FLUIX_DUST)
+                        .define('c', AEItems.ENGINEERING_PROCESSOR);
+                if (previous == null) {
+                    recipe.define('b', Tags.Items.ENDER_PEARLS).unlockedBy("has_ender_pearl", has(Tags.Items.ENDER_PEARLS));
+                } else {
+                    recipe.define('b', previous).unlockedBy("has_previous", has(previous));
+                }
+                recipe.save(output, component.getId());
+                previous = component.get();
+            }
         }
     }
 
@@ -94,6 +116,7 @@ public final class ModDataGen {
         @Override
         protected void registerModels() {
             withExistingParent(ModRegistries.TELEPORTER_PAD.getId().getPath(), modLoc("part/teleporter_pad_item"));
+            ModRegistries.ENTITY_COMPONENTS.forEach(c -> basicItem(c.get()));
         }
     }
 }

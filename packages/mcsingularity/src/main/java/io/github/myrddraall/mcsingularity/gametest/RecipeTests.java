@@ -17,7 +17,7 @@ import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** The pad's crafting recipe loads and makes 1 pad, with either Energy Acceptor and any glass cable colour. */
+/** The crafting recipes load: the pad (either Energy Acceptor, any glass cable colour) and the entity components. */
 @GameTestHolder(MCSingularity.MODID)
 @PrefixGameTestTemplate(false)
 public final class RecipeTests {
@@ -30,6 +30,25 @@ public final class RecipeTests {
     public static void padRecipe(GameTestHelper helper) {
         assertCrafts(helper, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT), AEBlocks.ENERGY_ACCEPTOR);
         assertCrafts(helper, AEParts.GLASS_CABLE.item(AEColor.RED), AEParts.ENERGY_ACCEPTOR);
+        helper.succeed();
+    }
+
+    /** Entity components: fluix dust and ender pearls round an Engineering Processor, then four of the tier below. */
+    @GameTest(template = EMPTY)
+    public static void entityComponentRecipes(GameTestHelper helper) {
+        var level = helper.getLevel();
+        ItemLike ring = net.minecraft.world.item.Items.ENDER_PEARL;
+        for (var component : ModRegistries.ENTITY_COMPONENTS) {
+            var a = stack(AEItems.FLUIX_DUST);
+            var b = stack(ring);
+            var input = CraftingInput.of(3, 3, List.of(a, b, a.copy(), b.copy(), stack(AEItems.ENGINEERING_PROCESSOR),
+                    b.copy(), a.copy(), b.copy(), a.copy()));
+            var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
+            helper.assertTrue(recipe.isPresent(), "no recipe for " + component.getId());
+            var result = recipe.get().value().assemble(input, level.registryAccess());
+            helper.assertTrue(result.is(component.get()) && result.getCount() == 1, "made " + result);
+            ring = component.get();
+        }
         helper.succeed();
     }
 

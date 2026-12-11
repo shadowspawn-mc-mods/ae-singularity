@@ -12,7 +12,6 @@ import appeng.api.util.AEColor;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
-import appeng.core.definitions.ItemDefinition;
 import appeng.api.ids.AEComponents;
 import appeng.blockentity.qnb.QuantumBridgeBlockEntity;
 import io.github.myrddraall.mcsingularity.MCSingularity;
@@ -43,6 +42,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
@@ -118,11 +118,11 @@ public final class Testbed {
             return at(7);
         }
 
-        TeleporterPadPart pad(BlockPos pos, ItemDefinition<?> component) {
+        TeleporterPadPart pad(BlockPos pos, ItemLike component) {
             return pad(pos, Direction.UP, component, freq);
         }
 
-        TeleporterPadPart pad(BlockPos pos, Direction side, ItemDefinition<?> component, long freq) {
+        TeleporterPadPart pad(BlockPos pos, Direction side, ItemLike component, long freq) {
             var pad = PartHelper.setPart(level, pos, side, null, ModRegistries.TELEPORTER_PAD.get());
             if (pad == null) {
                 throw new IllegalStateException("could not place a pad at " + pos);
@@ -131,7 +131,7 @@ public final class Testbed {
             singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
             pad.getSingularityInventory().insertItem(0, singularity, false);
             if (component != null) {
-                pad.getModeInventory().insertItem(0, component.stack(), false);
+                pad.getModeInventory().insertItem(0, new ItemStack(component), false);
             }
             return pad;
         }
@@ -152,68 +152,68 @@ public final class Testbed {
     private static final List<Rig> RIGS = new ArrayList<>();
 
     static {
-        rig("always_on", 1, new String[] { "Always on", "Step on west pad", "-> east pad", "" }, c -> {
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("always_on", 2, new String[] { "Always on", "Step on west pad", "-> east pad", "" }, c -> {
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             c.pad(c.padB(), null);
         });
-        rig("two_way", 1, new String[] { "Two-way", "Both pads send", "and receive", "" }, c -> {
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
-            c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+        rig("two_way", 2, new String[] { "Two-way", "Both pads send", "and receive", "" }, c -> {
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
+            c.pad(c.padB(), ModRegistries.ENTITY_COMPONENT_1K);
         });
-        rig("send_on_pulse", 1, new String[] { "Send on pulse", "Stand on west,", "press button:", "one scan" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("send_on_pulse", 2, new String[] { "Send on pulse", "Stand on west,", "press button:", "one scan" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(a, SendMode.PULSE, ReceiveMode.NEVER);
             c.button(c.padA());
             c.pad(c.padB(), null);
         });
-        rig("scan_on_pulse", 1, new String[] { "Scan on pulse", "Press button,", "then step on:", "scans till sent" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("scan_on_pulse", 2, new String[] { "Scan on pulse", "Press button,", "then step on:", "scans till sent" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(a, SendMode.SCAN_ON_PULSE, ReceiveMode.NEVER);
             c.button(c.padA());
             c.pad(c.padB(), null);
         });
-        rig("receive_on_pulse", 1, new String[] { "Receive on pulse", "Stand on west,", "press east", "button" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("receive_on_pulse", 2, new String[] { "Receive on pulse", "Stand on west,", "press east", "button" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(a, SendMode.IGNORE, ReceiveMode.NEVER);
-            var b = c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+            var b = c.pad(c.padB(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(b, SendMode.NEVER, ReceiveMode.PULSE);
             c.button(c.padB());
         });
-        rig("high_signal", 1, new String[] { "High signal", "Lever on:", "west pad sends", "" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("high_signal", 2, new String[] { "High signal", "Lever on:", "west pad sends", "" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(a, SendMode.HIGH_SIGNAL, ReceiveMode.NEVER);
             c.lever(c.padA());
             c.pad(c.padB(), null);
         });
-        rig("plate_pulse", 1, new String[] { "Plate pulse", "Walk onto the", "plate on west", "pad" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("plate_pulse", 2, new String[] { "Plate pulse", "Walk onto the", "plate on west", "pad" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(a, SendMode.PULSE, ReceiveMode.NEVER);
             c.level().setBlock(c.padA().above(), Blocks.STONE_PRESSURE_PLATE.defaultBlockState(), 3);
             c.pad(c.padB(), null);
         });
-        rig("never", 1, new String[] { "Never modes", "West never sends", "east never", "receives" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("never", 2, new String[] { "Never modes", "West never sends", "east never", "receives" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(a, SendMode.NEVER, ReceiveMode.IGNORE);
-            var b = c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+            var b = c.pad(c.padB(), ModRegistries.ENTITY_COMPONENT_1K);
             redstone(b, SendMode.IGNORE, ReceiveMode.NEVER);
         });
-        rig("upgrades", 1, new String[] { "Cards + cells", "Open both pads,", "compare the", "tooltips" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("upgrades", 2, new String[] { "Cards + cells", "Open both pads,", "compare the", "tooltips" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             var up = a.getUpgrades();
             up.insertItem(0, AEItems.SPEED_CARD.stack(4), false);
             up.insertItem(1, AEItems.ENERGY_CARD.stack(2), false);
             up.insertItem(2, AEItems.CAPACITY_CARD.stack(3), false);
             up.insertItem(3, AEItems.EQUAL_DISTRIBUTION_CARD.stack(3), false);
             a.getEnergyInventory().insertItem(0, AEBlocks.DENSE_ENERGY_CELL.stack(4), false);
-            var b = c.pad(c.padB(), AEItems.CELL_COMPONENT_1K);
+            var b = c.pad(c.padB(), ModRegistries.ENTITY_COMPONENT_1K);
             b.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(1), false);
         });
-        rig("area_3x3", 2, new String[] { "3x3 area (4k)", "Both pads send", "a 3x3x3 area", "" }, c -> {
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_4K);
-            c.pad(c.padB(), AEItems.CELL_COMPONENT_4K);
+        rig("area_3x3", 3, new String[] { "3x3 area (4k)", "Both pads send", "a 3x3x3 area", "" }, c -> {
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_4K);
+            c.pad(c.padB(), ModRegistries.ENTITY_COMPONENT_4K);
         });
-        rig("boosted", 3, new String[] { "3 Wireless", "Boosters: area", "3 blocks up.", "Climb, step on" }, c -> {
-            var a = c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+        rig("boosted", 4, new String[] { "3 Wireless", "Boosters: area", "3 blocks up.", "Climb, step on" }, c -> {
+            var a = c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             a.getUpgrades().insertItem(0, AEItems.WIRELESS_BOOSTER.stack(3), false);
             a.toggleShowArea();
             var level = c.level();
@@ -223,14 +223,14 @@ public final class Testbed {
             }
             c.pad(c.padB(), null);
         });
-        rig("nether", 1, new String[] { "To the Nether", "via a Quantum", "Bridge. Both", "pads send" }, c -> {
+        rig("nether", 2, new String[] { "To the Nether", "via a Quantum", "Bridge. Both", "pads send" }, c -> {
             var level = c.level();
             var nether = level.getServer().getLevel(Level.NETHER);
             if (nether == null) {
                 return;
             }
             // Overworld: pad A, and a bridge ring standing on the far side of the lane.
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             var linkA = c.at(5).above(2).south(2);
             PartHelper.setPart(level, c.at(5).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             PartHelper.setPart(level, c.at(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
@@ -259,7 +259,7 @@ public final class Testbed {
             PartHelper.setPart(nether, base.east(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             var linkB = base.east(5).above(2).south(2);
             bridgeRing(nether, linkB);
-            new Ctx(nether, base, c.freq(), null).pad(base.east(2), AEItems.CELL_COMPONENT_1K);
+            new Ctx(nether, base, c.freq(), null).pad(base.east(2), ModRegistries.ENTITY_COMPONENT_1K);
             sign(nether, base.west(1).north(1), new String[] { "Back to the", "Overworld: step", "on the pad", "" });
 
             // The rings form over the next ticks; give both chambers the same singularity after.
@@ -276,10 +276,10 @@ public final class Testbed {
         });
         // Needs the ship mods: ./gradlew runClient -PwithShips. Glue the raft with Super Glue, then hold
         // right-click on the Physics Assembler and pull its lever: pad B is then on a Sable ship.
-        rig("ship", 2, new String[] { "Ship: glue the", "raft east, use", "the Physics", "Assembler" }, "sable", c -> {
+        rig("ship", 3, new String[] { "Ship: glue the", "raft east, use", "the Physics", "Assembler" }, "sable", c -> {
             var level = c.level();
             // Ground: pad A and a bridge ring, as in the Nether rig.
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             var linkA = c.at(5).above(2).south(2);
             PartHelper.setPart(level, c.at(5).south(1), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             PartHelper.setPart(level, c.at(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
@@ -309,7 +309,7 @@ public final class Testbed {
             PartHelper.setPart(level, deck.east(4).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             var linkB = deck.east(4).above(2).south(2);
             bridgeRing(level, linkB);
-            c.pad(deck.east(2), AEItems.CELL_COMPONENT_1K).toggleShowArea();
+            c.pad(deck.east(2), ModRegistries.ENTITY_COMPONENT_1K).toggleShowArea();
             BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse("simulated:physics_assembler"))
                     .ifPresent(b -> level.setBlock(deck.offset(6, 0, -2), b.defaultBlockState(), 3));
 
@@ -326,9 +326,9 @@ public final class Testbed {
         });
         // Needs Create (./gradlew runClient -PwithShips). Pad B rides a Create piston up and down beside a
         // cable column, so it is back on the grid at both stops. The lever reverses the motor.
-        rig("contraption", 1, new String[] { "Create piston:", "flip the lever", "to move pad B;", "watch status" }, "create", c -> {
+        rig("contraption", 2, new String[] { "Create piston:", "flip the lever", "to move pad B;", "watch status" }, "create", c -> {
             var level = c.level();
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             var lift = c.padB().south(2); // pad B's block, carried 3 up and back
             for (int dy = 0; dy <= 3; dy++) {
                 PartHelper.setPart(level, c.padB().south(1).above(dy), null, null,
@@ -495,9 +495,9 @@ public final class Testbed {
         // Phase 6 polish: the pad's own model and its lights. Pads at 2 and 7 are linked (fluix glow), the one at 4 is
         // powered with no singularity ("on"), the one south of it has no cable ("off"). The chest holds one recipe's
         // ingredients, beside a crafting table.
-        rig("polish", 1, new String[] { "Lights: ends", "linked, middle", "on, south off.", "Chest: recipe" }, c -> {
+        rig("polish", 2, new String[] { "Lights: ends", "linked, middle", "on, south off.", "Chest: recipe" }, c -> {
             var level = c.level();
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_1K);
             c.pad(c.padB(), null);
             PartHelper.setPart(level, c.at(4), Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
             PartHelper.setPart(level, c.at(4).south(2), Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
@@ -534,9 +534,15 @@ public final class Testbed {
         });
         // Entity pads of different sizes: whatever steps into pad A's 3x3x3 lands on pad B's 1x1x1, and back onto
         // A's, positions scaled to fit.
-        rig("entity_sizes", 1, new String[] { "Entity sizes:", "step anywhere in", "A's 3x3x3: land", "on B's 1x1x1" }, c -> {
-            c.pad(c.padA(), AEItems.CELL_COMPONENT_4K).toggleShowArea();
-            c.pad(c.padB(), AEItems.CELL_COMPONENT_1K).toggleShowArea();
+        rig("entity_sizes", 2, new String[] { "Entity sizes:", "step anywhere in", "A's 3x3x3: land", "on B's 1x1x1" }, c -> {
+            c.pad(c.padA(), ModRegistries.ENTITY_COMPONENT_4K).toggleShowArea();
+            c.pad(c.padB(), ModRegistries.ENTITY_COMPONENT_1K).toggleShowArea();
+        });
+        // Items only: pad A holds an AE2 storage component, so it sends only dropped items and XP orbs; whoever steps
+        // on it stays. Pad B (an entity component) sends everything back.
+        rig("items_only", 1, new String[] { "Items only (AE2", "component): drop", "items on west pad", "you stay" }, c -> {
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_1K);
+            c.pad(c.padB(), ModRegistries.ENTITY_COMPONENT_1K);
         });
         // Moving rigs (Phase 7). Each shows one case. A lever by the signs loops it; the button resets (rebuilds) it.
         // The second sign says what should happen. Cranes are Aeronautics booms on Simulated swivel bearings facing up,
@@ -709,7 +715,7 @@ public final class Testbed {
 
         // Arm in field (Create): an armor stand goes between entity pads E and F (3x3x3); a bearing turns a plank arm
         // through E's area. Create's contraptions never teleport, so the arm stays.
-        motionRig("arm_field", 1, "create", new String[] { "Arm in field", "Lever: loop", "Button: reset", "" },
+        motionRig("arm_field", 2, "create", new String[] { "Arm in field", "Lever: loop", "Button: reset", "" },
                 new String[] { "Armor stand goes", "E <-> F; the", "turning arm", "stays at E" }, c -> {
             var level = c.level();
             clearRegion(level, c.at(-2).offset(0, 0, 3), c.at(11).offset(0, 5, 7));
@@ -718,7 +724,7 @@ public final class Testbed {
                 old.discard();
             }
             for (var pad : new BlockPos[] { c.padA(), c.padB() }) {
-                var p = c.pad(pad, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq());
+                var p = c.pad(pad, Direction.UP, ModRegistries.ENTITY_COMPONENT_4K, c.freq());
                 redstone(p, SendMode.PULSE, ReceiveMode.IGNORE);
                 c.button(pad);
                 p.toggleShowArea();
@@ -745,7 +751,7 @@ public final class Testbed {
         // Minecart (Create): a chest rides a minecart contraption between entity pads G and H (3x3x3). Each has a cart
         // assembler on a stone block: the loop powers the near one (it mounts the chest), G or H sends the cart, and
         // the far one (unpowered) puts the chest down.
-        motionRig("minecart", 1, "create", new String[] { "Minecart", "Lever: loop", "Button: reset", "" },
+        motionRig("minecart", 2, "create", new String[] { "Minecart", "Lever: loop", "Button: reset", "" },
                 new String[] { "Chest rides a", "cart G <-> H,", "lands with its", "3 diamonds" }, c -> {
             var level = c.level();
             clearItems(level, AABB.encapsulatingFullBlocks(c.at(-2).north(2), c.at(11).south(2)).inflate(0, 4, 0));
@@ -755,7 +761,7 @@ public final class Testbed {
             }
             var assembler = create("cart_assembler", "rail_type", "regular", "shape", "east_west");
             for (var pad : new BlockPos[] { c.padA(), c.padB() }) {
-                var p = c.pad(pad, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq());
+                var p = c.pad(pad, Direction.UP, ModRegistries.ENTITY_COMPONENT_4K, c.freq());
                 redstone(p, SendMode.PULSE, ReceiveMode.IGNORE);
                 c.button(pad);
                 level.setBlock(pad.above(), Blocks.STONE.defaultBlockState(), 3);
@@ -952,7 +958,7 @@ public final class Testbed {
     }
 
     /** A lane spatial pad with a creative cell, the given send mode (a floor button if it is a pulse), area shown. */
-    private static TeleporterPadPart laneSpatial(Ctx c, BlockPos pos, ItemDefinition<?> component, long freq, SendMode send) {
+    private static TeleporterPadPart laneSpatial(Ctx c, BlockPos pos, ItemLike component, long freq, SendMode send) {
         var pad = c.pad(pos, Direction.UP, component, freq);
         pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
         redstone(pad, send, ReceiveMode.IGNORE);
