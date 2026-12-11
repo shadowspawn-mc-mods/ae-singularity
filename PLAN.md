@@ -447,7 +447,7 @@ A logic review of the teleporter (2026-12-11) found 13 holes. Decisions on how e
 Phase 10 status (branch `fix/teleporter-review`):
 - [x] Fixes above; `SafetyTests` adds 18 GameTests (68 GameTests)
 - [x] Testbed rigs `safe_landing` (slabs over the receiver), `spatial_edges` (wall torch and item frame at a swap's edge) and `frames_stay` (item frame on an entity pad)
-- [ ] Hand tested in the dev client
+- [x] Hand tested in the dev client
 
 ## Decisions
 
