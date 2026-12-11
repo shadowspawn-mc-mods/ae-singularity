@@ -533,7 +533,7 @@ public final class Testbed {
             var x = craneAt(c.at(20), 6);
             var lane = cube(c.padA().above(), 3);
             var stand = cube(c.at(14).above(4), 3);
-            run.await("pad A linked", 200, () -> status(level, c.padA()) == PadStatus.LINKED,
+            run.await("pad A linked and cooled down", 400, () -> ready(level, c.padA()),
                             () -> "pad A: " + status(level, c.padA()))
                     .act("crane out", () -> press(level, x.button()))
                     .await("crane out", 400, () -> step(level, x.sequencer()) == 1).waitTicks(40)
@@ -578,16 +578,29 @@ public final class Testbed {
             var y = craneAt(c.at(20), 2);
             var w = c.at(26).above(6);
             var tip = new BlockPos[1];
-            run.await("pad B linked", 200, () -> status(level, c.padB()) == PadStatus.LINKED,
+            var steady = new int[1];
+            run.act("reset", () -> {
+                tip[0] = null;
+                steady[0] = 0;
+            }).await("pad B linked and cooled down", 400, () -> ready(level, c.padB()),
                             () -> "pad B: " + status(level, c.padB()))
                     .act("boom turns", () -> press(level, y.button()))
                     .await("boom turning", 40, () -> step(level, y.sequencer()) >= 0)
                     .await("boom home", 600, () -> step(level, y.sequencer()) == -1)
-                    .await("the boom's tip under pad W", 200, () -> !level.getBlockState(
-                            ShipReach.of(level, w).slot(w.below())).isAir())
-                    .act("pad B swaps", () -> {
-                        tip[0] = ShipReach.of(level, w).slot(w.below()); // where on the ship, before it moves on
-                        press(level, c.padB().north());
+                    // The ship rocks a little as it stops: wait until the cell under W has held the same block of
+                    // the tip for 10 ticks, then swap in that same tick.
+                    .await("the boom's tip steady under pad W", 300, () -> {
+                        var slot = ShipReach.of(level, w).slot(w.below());
+                        if (level.getBlockState(slot).isAir() || !slot.equals(tip[0])) {
+                            tip[0] = slot;
+                            steady[0] = 0;
+                            return false;
+                        }
+                        if (++steady[0] < 10) {
+                            return false;
+                        }
+                        press(level, c.padB().north()); // pad B swaps
+                        return true;
                     })
                     .waitTicks(20)
                     .check("glass and lapis traded places", () -> {
@@ -624,7 +637,7 @@ public final class Testbed {
             var x = craneAt(c.at(20), 6);
             var y = craneAt(c.at(32), 2);
             var lane = cube(c.padA().above(), 3);
-            run.await("pad A linked", 200, () -> status(level, c.padA()) == PadStatus.LINKED,
+            run.await("pad A linked and cooled down", 400, () -> ready(level, c.padA()),
                             () -> "pad A: " + status(level, c.padA()))
                     .act("both turn", () -> {
                         press(level, x.button());
@@ -805,6 +818,10 @@ public final class Testbed {
             var held = new BlockPos[1];
             run.act("crane out", () -> press(level, crane.button()))
                     .await("crane out", 400, () -> step(level, crane.sequencer()) == 1).waitTicks(40)
+                    .await("pad X cooled down", 400, () -> {
+                        var x = livePad(level, c.freq(), Direction.DOWN);
+                        return x != null && x.getCooldown() == 0;
+                    })
                     .act("pad X swaps", () -> {
                         var x = livePad(level, c.freq(), Direction.DOWN);
                         var h = livePad(level, c.freq(), Direction.UP);
