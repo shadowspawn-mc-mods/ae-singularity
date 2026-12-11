@@ -605,12 +605,15 @@ public final class Testbed {
 
         // Ship to ship: low crane Y swings under tall crane X; X's pad (facing down) swaps Y's cargo with lane pad A's
         // cube, then Y swings back. X turns a full circle each loop, so it is a ship too.
-        motionRig("ship_to_ship", 1, "simulated", new String[] { "Ship to ship", "Lever: loop", "Button: reset", "" },
+        motionRig("ship_to_ship", 2, "simulated", new String[] { "Ship to ship", "Lever: loop", "Button: reset", "" },
                 new String[] { "Low boom swings", "under high one;", "its cargo <->", "pad A cube" }, c -> {
             var level = c.level();
             clearRegion(level, c.at(12).offset(0, 0, -6), c.at(40).offset(0, 11, 8));
             laneSpatial(c, c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT, c.freq(), SendMode.PULSE);
-            laneCube(level, c.padA().above());
+            // Cargo only in cells that land on the low boom (east of the centre: the boom side), so all of it joins
+            // the boom; a cell past its tip would be outside every ship and go to the world.
+            level.setBlock(c.padA().above().east(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(c.padA().above().east().above(), Blocks.LANTERN.defaultBlockState(), 3);
             var linkA = laneRing(c);
             var x = tallCrane(c, c.at(20), new int[] { 360 }, c.freq());
             var y = lowCrane(c, c.at(32), new int[] { 180, 0, -180 });
@@ -636,7 +639,11 @@ public final class Testbed {
                         return atA == 1 || atA == 0 && count(level, lane, Blocks.HAY_BLOCK) == 1;
                     }, () -> "pad A: " + describe(level, lane))
                     .act("low boom back", () -> press(level, y.button()))
-                    .await("low boom back", 400, () -> step(level, y.sequencer()) == -1).waitTicks(40);
+                    .await("low boom back", 400, () -> step(level, y.sequencer()) == -1).waitTicks(40)
+                    // What the tall crane sent onto the low boom joined it: none of it was left hanging in the world.
+                    .check("no cargo left floating", () -> floating(level, c) == 0,
+                            () -> "floating: " + floatingWhere(level, c) + " (low tip " + y.tip().subtract(c.start())
+                                    + ", tall tip " + x.tip().subtract(c.start()) + ")");
         });
 
         // Bearing swap (Create): pads A and B swap 3x3x3 cubes; a mechanical bearing turning a plank arm sits in cube
@@ -1136,6 +1143,29 @@ public final class Testbed {
         return part instanceof TeleporterPadPart pad ? pad.getStatus() : null;
     }
 
+    /** Lane cargo and low-boom cargo blocks in the world east of ship_to_ship's lane (where the cranes swing). */
+    private static int floating(ServerLevel level, Ctx c) {
+        var box = new BlockPos[] { c.at(12).offset(0, 1, -8), c.at(42).offset(0, 12, 8) };
+        int n = 0;
+        for (var block : new Block[] { Blocks.GOLD_BLOCK, Blocks.LAPIS_BLOCK, Blocks.HAY_BLOCK, Blocks.LANTERN }) {
+            n += count(level, box, block);
+        }
+        return n;
+    }
+
+    private static String floatingWhere(ServerLevel level, Ctx c) {
+        var out = new StringBuilder();
+        for (var pos : BlockPos.betweenClosed(c.at(12).offset(0, 1, -8), c.at(42).offset(0, 12, 8))) {
+            var state = level.getBlockState(pos);
+            if (state.is(Blocks.GOLD_BLOCK) || state.is(Blocks.LAPIS_BLOCK) || state.is(Blocks.HAY_BLOCK)
+                    || state.is(Blocks.LANTERN)) {
+                out.append(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath()).append('@')
+                        .append(pos.subtract(c.start()).toShortString()).append(' ');
+            }
+        }
+        return out.toString().trim();
+    }
+
     private static int count(ServerLevel level, BlockPos[] box, Block block) {
         int n = 0;
         for (var pos : BlockPos.betweenClosed(box[0], box[1])) {
@@ -1312,7 +1342,8 @@ public final class Testbed {
             // Once the world has settled and the player is in.
             new RigRun("auto").waitTicks(100).act(auto, () -> {
                 for (var name : auto.split(",")) {
-                    run(server, name.trim());
+                    var parts = name.trim().split("\\*");
+                    run(server, parts[0], parts.length > 1 ? Integer.parseInt(parts[1]) : 1);
                 }
             }).start(server);
         }
@@ -1335,7 +1366,7 @@ public final class Testbed {
                                     return b.buildFuture();
                                 })
                                 .executes(ctx -> run(ctx.getSource().getServer(),
-                                        StringArgumentType.getString(ctx, "name")))))
+                                        StringArgumentType.getString(ctx, "name"), 1))))
                 .then(Commands.literal("rebuild")
                         .executes(ctx -> rebuild(ctx.getSource(), null))
                         .then(Commands.argument("name", StringArgumentType.word())
@@ -1348,9 +1379,9 @@ public final class Testbed {
 
     /**
      * Rebuilds a moving rig and plays one loop of it, reporting every check (see {@link RigRun}); any other rig is only
-     * rebuilt. The dev client does this on its own with {@code -PtestbedRun=name[,name]}.
+     * rebuilt. The dev client does this on its own with {@code -PtestbedRun=name[*cycles][,name...]}.
      */
-    private static int run(MinecraftServer server, String name) {
+    private static int run(MinecraftServer server, String name, int cycles) {
         int index = -1;
         for (int i = 0; i < RIGS.size(); i++) {
             if (RIGS.get(i).name().equals(name)) {
@@ -1370,7 +1401,9 @@ public final class Testbed {
         }
         // Once the rebuilt rig has settled: one loop, every check reported.
         var run = new RigRun(name).loud().waitTicks(60);
-        rig.cycle().accept(new Ctx(level, start(level, index), FREQ_BASE + index, null), run);
+        for (int k = 0; k < cycles; k++) {
+            rig.cycle().accept(new Ctx(level, start(level, index), FREQ_BASE + index, null), run);
+        }
         LOOPS.put(name, run.start(server));
         return 1;
     }
