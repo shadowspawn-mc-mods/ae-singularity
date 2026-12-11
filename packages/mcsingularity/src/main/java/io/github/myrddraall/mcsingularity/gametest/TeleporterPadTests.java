@@ -16,6 +16,7 @@ import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
+import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
@@ -54,8 +55,8 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void menuSlotsAreReadable(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 15L, AEItems.CELL_COMPONENT_1K);
-        placePad(helper, 8, 15L, AEItems.CELL_COMPONENT_4K);
+        var a = placePad(helper, 2, 15L, ModRegistries.ENTITY_COMPONENT_1K);
+        placePad(helper, 8, 15L, ModRegistries.ENTITY_COMPONENT_4K);
         var player = helper.makeMockPlayer(GameType.CREATIVE);
         helper.runAfterDelay(5, () -> {
             var menu = new TeleporterPadMenu(0, player.getInventory(), a);
@@ -64,7 +65,7 @@ public final class TeleporterPadTests {
                 slot.getItem();
             }
             var partnerMode = menu.getSlots(TeleporterPadMenu.PARTNER_MODE).getFirst().getItem();
-            helper.assertTrue(AEItems.CELL_COMPONENT_4K.is(partnerMode), "partner mode slot shows " + partnerMode);
+            helper.assertTrue(partnerMode.is(ModRegistries.ENTITY_COMPONENT_4K.get()), "partner mode slot shows " + partnerMode);
             helper.succeed();
         });
     }
@@ -76,8 +77,8 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void arrivalsLandInTheReceiversArea(GameTestHelper helper) {
         buildNetwork(helper);
-        var big = placePad(helper, 2, 19L, AEItems.CELL_COMPONENT_4K);
-        placePad(helper, 8, 19L, AEItems.CELL_COMPONENT_1K);
+        var big = placePad(helper, 2, 19L, ModRegistries.ENTITY_COMPONENT_4K);
+        placePad(helper, 8, 19L, ModRegistries.ENTITY_COMPONENT_1K);
         helper.setBlock(new BlockPos(1, 1, 1), Blocks.STONE); // so the pig stays in the corner
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
         helper.succeedWhen(() -> {
@@ -87,12 +88,27 @@ public final class TeleporterPadTests {
         });
     }
 
+    /** A pad with an AE2 storage component sends only items: the diamond goes, the pig stays. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void storageComponentSendsOnlyItems(GameTestHelper helper) {
+        buildNetwork(helper);
+        var sender = placePad(helper, 2, 20L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 8, 20L, null);
+        helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
+        helper.spawnItem(net.minecraft.world.item.Items.DIAMOND, 2.5f, 2.2f, 2.5f);
+        helper.succeedWhen(() -> {
+            helper.assertItemEntityPresent(net.minecraft.world.item.Items.DIAMOND, new BlockPos(8, 2, 2), 1);
+            helper.assertEntityPresent(EntityType.PIG, new BlockPos(2, 2, 2));
+            helper.assertTrue(sender.getPadMode() == PadMode.ITEMS, "mode " + sender.getPadMode());
+        });
+    }
+
     /** Teleported mobs get sickness and stay where they landed while it lasts (default 100 ticks). */
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void sicknessBlocksReteleport(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 14L, AEItems.CELL_COMPONENT_1K);
-        placePad(helper, 8, 14L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 14L, ModRegistries.ENTITY_COMPONENT_1K);
+        placePad(helper, 8, 14L, ModRegistries.ENTITY_COMPONENT_1K);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
 
         // The send happens within a few ticks; from then until ~tick 100 the pig is sick and stays on B,
@@ -115,8 +131,8 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void itemsGetSicknessToo(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 17L, AEItems.CELL_COMPONENT_1K);
-        placePad(helper, 8, 17L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 17L, ModRegistries.ENTITY_COMPONENT_1K);
+        placePad(helper, 8, 17L, ModRegistries.ENTITY_COMPONENT_1K);
         // Centre of the block: at the corner an item misses the thin cable and pad and falls past them.
         var item = helper.spawnItem(Items.DIAMOND, 2.5f, 2.2f, 2.5f);
         item.setNeverPickUp();
@@ -160,8 +176,8 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 900)
     public static void slownessFromLevelThree(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 18L, AEItems.CELL_COMPONENT_1K);
-        placePad(helper, 8, 18L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 18L, ModRegistries.ENTITY_COMPONENT_1K);
+        placePad(helper, 8, 18L, ModRegistries.ENTITY_COMPONENT_1K);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
         var speed = pig.getAttribute(Attributes.MOVEMENT_SPEED);
         var id = MCSingularity.id("teleportation_sickness_slowness");
@@ -208,8 +224,8 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void twoWayBouncesBackAfterCooldown(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 16L, AEItems.CELL_COMPONENT_1K);
-        placePad(helper, 8, 16L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 16L, ModRegistries.ENTITY_COMPONENT_1K);
+        placePad(helper, 8, 16L, ModRegistries.ENTITY_COMPONENT_1K);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
 
         var reachedB = new AtomicBoolean();
@@ -230,7 +246,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void oneWaySendsMobToReceiver(GameTestHelper helper) {
         buildNetwork(helper);
-        var sender = placePad(helper, 2, 11L, AEItems.CELL_COMPONENT_1K);
+        var sender = placePad(helper, 2, 11L, ModRegistries.ENTITY_COMPONENT_1K);
         var receiver = placePad(helper, 8, 11L, null);
 
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
@@ -247,7 +263,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void receiveOnlyPadDoesNotSend(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 12L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 12L, ModRegistries.ENTITY_COMPONENT_1K);
         placePad(helper, 8, 12L, null);
 
         helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(8, 2, 2));
@@ -263,8 +279,8 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void twoWaySwapsBothSides(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 13L, AEItems.CELL_COMPONENT_1K);
-        placePad(helper, 8, 13L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 13L, ModRegistries.ENTITY_COMPONENT_1K);
+        placePad(helper, 8, 13L, ModRegistries.ENTITY_COMPONENT_1K);
 
         helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
         helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(8, 2, 2));
@@ -278,7 +294,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void statusesForMissingAndExtraPartners(GameTestHelper helper) {
         buildNetwork(helper);
-        var alone = placePad(helper, 2, 21L, AEItems.CELL_COMPONENT_1K);
+        var alone = placePad(helper, 2, 21L, ModRegistries.ENTITY_COMPONENT_1K);
         var empty = placePad(helper, 4, 0L, null);
         var x1 = placePad(helper, 6, 22L, null);
         var x2 = placePad(helper, 8, 22L, null);
@@ -303,7 +319,7 @@ public final class TeleporterPadTests {
                 cable(helper, x);
             }
         }
-        var a = placePad(helper, 2, 31L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 31L, ModRegistries.ENTITY_COMPONENT_1K);
         var b = placePad(helper, 8, 31L, null);
         helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
 
@@ -319,10 +335,10 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void redstoneModesNeedARedstoneCard(GameTestHelper helper) {
         buildNetwork(helper);
-        var withoutCard = placePad(helper, 2, 61L, AEItems.CELL_COMPONENT_1K);
+        var withoutCard = placePad(helper, 2, 61L, ModRegistries.ENTITY_COMPONENT_1K);
         withoutCard.cycleSendMode(); // IGNORE -> HIGH_SIGNAL, but no card: ignored
         placePad(helper, 4, 61L, null);
-        var withCard = placePad(helper, 6, 62L, AEItems.CELL_COMPONENT_1K);
+        var withCard = placePad(helper, 6, 62L, ModRegistries.ENTITY_COMPONENT_1K);
         withCard.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         withCard.cycleSendMode(); // HIGH_SIGNAL with a card, and no signal: must not send
         placePad(helper, 8, 62L, null);
@@ -345,7 +361,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void pulseFiresOncePerSignalAndDropsDuringCooldown(GameTestHelper helper) {
         buildNetwork(helper);
-        var sender = placePad(helper, 2, 63L, AEItems.CELL_COMPONENT_1K);
+        var sender = placePad(helper, 2, 63L, ModRegistries.ENTITY_COMPONENT_1K);
         sender.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 3; i++) {
             sender.cycleSendMode(); // IGNORE -> HIGH -> LOW -> PULSE
@@ -385,13 +401,13 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void neverModesTurnSidesOff(GameTestHelper helper) {
         buildNetwork(helper);
-        var neverSends = placePad(helper, 2, 64L, AEItems.CELL_COMPONENT_1K);
+        var neverSends = placePad(helper, 2, 64L, ModRegistries.ENTITY_COMPONENT_1K);
         neverSends.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 5; i++) {
             neverSends.cycleSendMode(); // IGNORE -> HIGH -> LOW -> PULSE -> SCAN_ON_PULSE -> NEVER
         }
         placePad(helper, 4, 64L, null);
-        placePad(helper, 6, 65L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 6, 65L, ModRegistries.ENTITY_COMPONENT_1K);
         var neverReceives = placePad(helper, 8, 65L, null);
         neverReceives.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 4; i++) {
@@ -423,7 +439,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void pulseToReceiveOnSignal(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 66L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 66L, ModRegistries.ENTITY_COMPONENT_1K);
         a.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 3; i++) {
             a.cycleSendMode(); // -> PULSE
@@ -431,7 +447,7 @@ public final class TeleporterPadTests {
         for (int i = 0; i < 4; i++) {
             a.cycleReceiveMode(); // -> NEVER
         }
-        var b = placePad(helper, 8, 66L, AEItems.CELL_COMPONENT_1K);
+        var b = placePad(helper, 8, 66L, ModRegistries.ENTITY_COMPONENT_1K);
         b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 5; i++) {
             b.cycleSendMode(); // -> NEVER
@@ -457,7 +473,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void onePulseOneScan(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 68L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 68L, ModRegistries.ENTITY_COMPONENT_1K);
         a.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 3; i++) {
             a.cycleSendMode(); // -> PULSE
@@ -480,7 +496,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void refusedTeleportTakesScanCooldown(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 69L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 69L, ModRegistries.ENTITY_COMPONENT_1K);
         var b = placePad(helper, 8, 69L, null);
         b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         b.cycleReceiveMode(); // -> HIGH_SIGNAL, and no signal
@@ -497,7 +513,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void scanOnPulseScansUntilSent(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 70L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 70L, ModRegistries.ENTITY_COMPONENT_1K);
         a.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 4; i++) {
             a.cycleSendMode(); // -> SCAN_ON_PULSE
@@ -526,7 +542,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void receiveOnPulseTakesOneSend(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 71L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 71L, ModRegistries.ENTITY_COMPONENT_1K);
         var b = placePad(helper, 8, 71L, null);
         b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 3; i++) {
@@ -556,8 +572,8 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void receivingIgnoresCooldown(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 72L, AEItems.CELL_COMPONENT_1K);
-        var b = placePad(helper, 8, 72L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 72L, ModRegistries.ENTITY_COMPONENT_1K);
+        var b = placePad(helper, 8, 72L, ModRegistries.ENTITY_COMPONENT_1K);
         b.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
         for (int i = 0; i < 3; i++) {
             b.cycleReceiveMode(); // -> PULSE; B still sends continuously
@@ -579,7 +595,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY)
     public static void upgradeCardsStackInASlot(GameTestHelper helper) {
         buildNetwork(helper);
-        var pad = placePad(helper, 2, 73L, AEItems.CELL_COMPONENT_1K);
+        var pad = placePad(helper, 2, 73L, ModRegistries.ENTITY_COMPONENT_1K);
         var upgrades = pad.getUpgrades();
         var rest = upgrades.insertItem(0, AEItems.SPEED_CARD.stack(6), false);
         helper.assertTrue(upgrades.getStackInSlot(0).getCount() == 4, "slot 0: " + upgrades.getStackInSlot(0));
@@ -598,7 +614,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void ridersStayMounted(GameTestHelper helper) {
         buildNetwork(helper);
-        placePad(helper, 2, 79L, AEItems.CELL_COMPONENT_1K);
+        placePad(helper, 2, 79L, ModRegistries.ENTITY_COMPONENT_1K);
         placePad(helper, 8, 79L, null);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
         var chicken = helper.spawnWithNoFreeWill(EntityType.CHICKEN, new BlockPos(2, 2, 2));
@@ -616,7 +632,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void wirelessBoostersPushTheArea(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 78L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 78L, ModRegistries.ENTITY_COMPONENT_1K);
         var rest = a.getUpgrades().insertItem(0, AEItems.WIRELESS_BOOSTER.stack(4), false);
         helper.assertTrue(rest.getCount() == 1 && a.getAreaDistance() == 3, "boosters " + a.getAreaDistance());
         placePad(helper, 8, 78L, null);
@@ -634,7 +650,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY)
     public static void capacityCardsAddCells(GameTestHelper helper) {
         buildNetwork(helper);
-        var pad = placePad(helper, 2, 74L, AEItems.CELL_COMPONENT_1K);
+        var pad = placePad(helper, 2, 74L, ModRegistries.ENTITY_COMPONENT_1K);
         var cells = pad.getEnergyInventory();
         helper.assertTrue(cells.insertItem(0, AEBlocks.ENERGY_CELL.stack(4), false).getCount() == 3,
                 "cells without a Capacity Card: " + cells.getStackInSlot(0).getCount());
@@ -658,7 +674,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY)
     public static void equalDistributionChargesCellsInParallel(GameTestHelper helper) {
         buildNetwork(helper);
-        var pad = placePad(helper, 2, 75L, AEItems.CELL_COMPONENT_1K);
+        var pad = placePad(helper, 2, 75L, ModRegistries.ENTITY_COMPONENT_1K);
         int base = Config.CHARGE_RATE.get();
         int cell = Config.ENERGY_CELL_CHARGE_RATE.get();
         helper.assertTrue(pad.getChargeRate() == base, "no cells: " + pad.getChargeRate());
@@ -674,7 +690,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void bufferMatchesAndChargesWithCells(GameTestHelper helper) {
         buildNetwork(helper);
-        var pad = placePad(helper, 2, 77L, AEItems.CELL_COMPONENT_1K);
+        var pad = placePad(helper, 2, 77L, ModRegistries.ENTITY_COMPONENT_1K);
         pad.getUpgrades().insertItem(0, AEItems.CAPACITY_CARD.stack(1), false);
         var dense = AEBlocks.DENSE_ENERGY_CELL.stack(2);
         pad.getEnergyInventory().insertItem(0, dense, false);
@@ -694,7 +710,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void accelerationCardsShortenScanCooldown(GameTestHelper helper) {
         buildNetwork(helper);
-        var a = placePad(helper, 2, 76L, AEItems.CELL_COMPONENT_1K);
+        var a = placePad(helper, 2, 76L, ModRegistries.ENTITY_COMPONENT_1K);
         a.getUpgrades().insertItem(0, AEItems.SPEED_CARD.stack(2), false);
         placePad(helper, 8, 76L, null);
         int expected = LinkRules.cooldown(Config.SCAN_COOLDOWN.get(), 2, Config.COOLDOWN_REDUCTION_PER_CARD.get());
@@ -708,7 +724,7 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY)
     public static void memoryCardCopiesSettingsButNeverTheSingularity(GameTestHelper helper) {
         buildNetwork(helper);
-        var source = placePad(helper, 2, 41L, AEItems.CELL_COMPONENT_4K);
+        var source = placePad(helper, 2, 41L, ModRegistries.ENTITY_COMPONENT_4K);
         source.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(), false);
         source.cycleSendMode(); // IGNORE -> HIGH_SIGNAL
         source.cycleReceiveMode(); // IGNORE -> HIGH_SIGNAL
@@ -722,7 +738,7 @@ public final class TeleporterPadTests {
 
         helper.assertTrue(target.getSendMode() == SendMode.HIGH_SIGNAL, "send " + target.getSendMode());
         helper.assertTrue(target.getReceiveMode() == ReceiveMode.LOW_SIGNAL, "receive " + target.getReceiveMode());
-        helper.assertTrue(AEItems.CELL_COMPONENT_4K.is(target.getModeInventory().getStackInSlot(0)), "mode slot");
+        helper.assertTrue(target.getModeInventory().getStackInSlot(0).is(ModRegistries.ENTITY_COMPONENT_4K.get()), "mode slot");
         helper.assertTrue(AEBlocks.ENERGY_CELL.is(target.getEnergyInventory().getStackInSlot(0)), "energy slot");
         helper.assertTrue(target.getFrequency() == 42L, "singularity changed to " + target.getFrequency());
         helper.succeed();
@@ -731,20 +747,20 @@ public final class TeleporterPadTests {
     @GameTest(template = EMPTY)
     public static void memoryCardInSurvivalTakesItemsFromThePlayer(GameTestHelper helper) {
         buildNetwork(helper);
-        var source = placePad(helper, 2, 51L, AEItems.CELL_COMPONENT_4K);
+        var source = placePad(helper, 2, 51L, ModRegistries.ENTITY_COMPONENT_4K);
         source.getEnergyInventory().insertItem(0, AEBlocks.ENERGY_CELL.stack(), false);
-        var target = placePad(helper, 8, 52L, AEItems.CELL_COMPONENT_1K);
+        var target = placePad(helper, 8, 52L, ModRegistries.ENTITY_COMPONENT_1K);
 
         var player = helper.makeMockPlayer(GameType.SURVIVAL);
-        player.getInventory().add(AEItems.CELL_COMPONENT_4K.stack());
+        player.getInventory().add(new ItemStack(ModRegistries.ENTITY_COMPONENT_4K.get()));
         // No energy cell in the player's inventory: that slot must be left as it is.
 
         target.importSettings(SettingsFrom.MEMORY_CARD, source.exportSettings(SettingsFrom.MEMORY_CARD), player);
 
-        helper.assertTrue(AEItems.CELL_COMPONENT_4K.is(target.getModeInventory().getStackInSlot(0)), "mode slot");
+        helper.assertTrue(target.getModeInventory().getStackInSlot(0).is(ModRegistries.ENTITY_COMPONENT_4K.get()), "mode slot");
         helper.assertTrue(target.getEnergyInventory().getStackInSlot(0).isEmpty(), "energy slot should be empty");
-        helper.assertTrue(player.getInventory().countItem(AEItems.CELL_COMPONENT_4K.asItem()) == 0, "4k not taken");
-        helper.assertTrue(player.getInventory().countItem(AEItems.CELL_COMPONENT_1K.asItem()) == 1,
+        helper.assertTrue(player.getInventory().countItem(ModRegistries.ENTITY_COMPONENT_4K.asItem()) == 0, "4k not taken");
+        helper.assertTrue(player.getInventory().countItem(ModRegistries.ENTITY_COMPONENT_1K.asItem()) == 1,
                 "1k not returned");
         helper.succeed();
     }

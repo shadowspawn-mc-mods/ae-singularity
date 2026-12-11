@@ -299,7 +299,7 @@ public final class PadGridService implements IGridServiceProvider {
         }
         from.pay(scan);
         var fromSpace = from.getSpace();
-        var found = EntityTransfer.scan(from.getServerLevel(), src, fromSpace);
+        var found = EntityTransfer.scan(from.getServerLevel(), src, fromSpace, from.getPadMode().sendsOnlyItems);
         long[] cost = LinkRules.transferCosts(costs(), side(from), true, side(to), false);
         if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
             from.consumePulse(false);
@@ -337,8 +337,8 @@ public final class PadGridService implements IGridServiceProvider {
         b.pay(scanCost(b));
         var spaceA = a.getSpace();
         var spaceB = b.getSpace();
-        var foundA = EntityTransfer.scan(a.getServerLevel(), srcA, spaceA);
-        var foundB = EntityTransfer.scan(b.getServerLevel(), srcB, spaceB);
+        var foundA = EntityTransfer.scan(a.getServerLevel(), srcA, spaceA, a.getPadMode().sendsOnlyItems);
+        var foundB = EntityTransfer.scan(b.getServerLevel(), srcB, spaceB, b.getPadMode().sendsOnlyItems);
         boolean aSends = !foundA.isEmpty();
         boolean bSends = !foundB.isEmpty();
         long[] cost = LinkRules.transferCosts(costs(), side(a), aSends, side(b), bSends);

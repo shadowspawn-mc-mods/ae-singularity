@@ -15,6 +15,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.inventory.MenuType;
+import java.util.List;
+
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -34,6 +36,16 @@ public final class ModRegistries {
     public static final DeferredItem<PartItem<TeleporterPadPart>> TELEPORTER_PAD = ITEMS.register("teleporter_pad",
             () -> new PartItem<>(new Item.Properties(), TeleporterPadPart.class, TeleporterPadPart::new));
 
+    /** Entity components, 1k to 256k: put in a pad's mode slot, it sends entities of every kind (ranges 1 to 9). */
+    public static final DeferredItem<Item> ENTITY_COMPONENT_1K = entityComponent("1k");
+    public static final DeferredItem<Item> ENTITY_COMPONENT_4K = entityComponent("4k");
+    public static final DeferredItem<Item> ENTITY_COMPONENT_16K = entityComponent("16k");
+    public static final DeferredItem<Item> ENTITY_COMPONENT_64K = entityComponent("64k");
+    public static final DeferredItem<Item> ENTITY_COMPONENT_256K = entityComponent("256k");
+    /** Smallest first. */
+    public static final List<DeferredItem<Item>> ENTITY_COMPONENTS = List.of(ENTITY_COMPONENT_1K, ENTITY_COMPONENT_4K,
+            ENTITY_COMPONENT_16K, ENTITY_COMPONENT_64K, ENTITY_COMPONENT_256K);
+
     public static final DeferredHolder<MenuType<?>, MenuType<TeleporterPadMenu>> TELEPORTER_PAD_MENU = MENUS
             .register("teleporter_pad", () -> TeleporterPadMenu.TYPE);
 
@@ -49,10 +61,17 @@ public final class ModRegistries {
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.mcsingularity"))
                     .icon(() -> TELEPORTER_PAD.get().getDefaultInstance())
-                    .displayItems((params, output) -> output.accept(TELEPORTER_PAD.get()))
+                    .displayItems((params, output) -> {
+                        output.accept(TELEPORTER_PAD.get());
+                        ENTITY_COMPONENTS.forEach(c -> output.accept(c.get()));
+                    })
                     .build());
 
     private ModRegistries() {}
+
+    private static DeferredItem<Item> entityComponent(String size) {
+        return ITEMS.registerSimpleItem("entity_cell_component_" + size);
+    }
 
     public static void register(IEventBus modBus) {
         // Part models must be known to AE2 before model baking.

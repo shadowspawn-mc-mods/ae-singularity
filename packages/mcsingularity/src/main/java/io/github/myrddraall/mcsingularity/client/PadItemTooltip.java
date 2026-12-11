@@ -1,5 +1,7 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import io.github.myrddraall.mcsingularity.ae.ModeComponents;
+import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.screens.Screen;
@@ -11,6 +13,13 @@ final class PadItemTooltip {
     private PadItemTooltip() {}
 
     static void onTooltip(ItemTooltipEvent event) {
+        var component = ModeComponents.of(event.getItemStack());
+        if (component != null && component.mode() == PadMode.ENTITY) {
+            int r = component.range();
+            event.getToolTip().add(Component.translatable("item.mcsingularity.entity_cell_component.tooltip", r, r, r)
+                    .withStyle(ChatFormatting.GRAY));
+            return;
+        }
         if (!event.getItemStack().is(ModRegistries.TELEPORTER_PAD.get())) {
             return;
         }
@@ -19,6 +28,7 @@ final class PadItemTooltip {
         if (Screen.hasShiftDown()) {
             lines.add(line("singularity", ChatFormatting.GRAY));
             lines.add(line("entity", ChatFormatting.GRAY));
+            lines.add(line("items", ChatFormatting.GRAY));
             lines.add(line("spatial", ChatFormatting.GRAY));
             lines.add(line("receive", ChatFormatting.GRAY));
         } else {

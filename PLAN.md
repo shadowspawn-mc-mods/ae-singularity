@@ -31,8 +31,10 @@ Behaviour to keep:
   - 5 upgrade slots: Acceleration (max 4), Energy (4), Redstone (1), Capacity (3) and Equal Distribution (3) Cards, and Wireless Boosters (3)
 - **Mode from the component in the mode slot:**
   - empty: receive only
-  - 1k–256k cell component: entity send/receive, range 1/3/5/7/9 (1k gives 1)
+  - 1k–256k entity component (ours): entity mode, sends everything (players, mobs, items), range 1/3/5/7/9 (1k gives 1)
+  - 1k–256k AE2 cell component: items mode, sends only dropped items and XP orbs, same ranges (Phase 9)
   - spatial components: spatial mode, range 1/3/5
+  - Any pad receives anything. A bare component stands for a direct connection; cells (housing + component) are kept for a possible future drive block.
 - **Area of effect.** A cube of side `range`, centred `range/2` blocks out from the pad face.
 - **Position mapping.** An entity's position is mapped proportionally from the source box to the destination box: the sender's own area to the receiver's own area, so arrivals from a bigger pad are squeezed in and from a smaller one spread out. A receive-only pad has no area, so its arrivals land in a cube the sender's size.
 - **Link modes:**
@@ -404,6 +406,23 @@ Phase 8 status (branch `feature/mixed-components`):
 - [x] Arrivals in the receiver's own area; GameTest `arrivalsLandInTheReceiversArea` (48 GameTests)
 - [x] Outline: blue for the cube that moves, half-transparent orange for the unused rest; synced as the pad's active range
 - [x] Testbed rigs `spatial_sizes` (3x3x3 with 1x1x1, button) and `entity_sizes` (4k with 1k), outlines on
+- [x] Hand tested in the dev client
+
+**Phase 9: Entity components**
+
+Items and living things are split by component (decided 2026-12-11):
+- New items: 1k, 4k, 16k, 64k and 256k Entity Components. In a pad they send everything (players, mobs, items), ranges 1 to 9.
+- AE2's own cell components now send only items: dropped items and XP orbs. Same ranges.
+- Recipes follow AE2's spatial components with ender pearls for fluix pearls and fluix dust for glowstone: 1k is fluix dust and ender pearls round an Engineering Processor, each next tier four of the one below.
+- Textures: AE2's storage components with the blue turned ender green.
+- A spatial pad with a non-spatial partner still acts as an entity pad (sends everything).
+- Later idea, not planned: a drive-like block whose item, entity or spatial cells are the other end of a pad.
+
+Phase 9 status (branch `feature/entity-components`):
+- [x] `ModeComponents`: one table of component → mode and range; `PadMode.ITEMS`; the scan keeps only items for it
+- [x] Items, recipes (datagen), item models, textures, creative tab, tooltips, lang and JEI page
+- [x] GameTests: a storage-component pad sends a diamond and leaves a pig; the five recipes (50 GameTests). Tests and testbed rigs that move mobs and players use entity components now (every such rig bumped).
+- [x] Testbed rig `items_only`: AE2 1k pad sends items only, entity pad sends everything back
 - [x] Hand tested in the dev client
 
 ## Decisions

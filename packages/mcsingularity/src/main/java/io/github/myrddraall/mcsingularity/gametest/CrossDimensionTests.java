@@ -204,7 +204,7 @@ public final class CrossDimensionTests {
             singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
             pad.getSingularityInventory().insertItem(0, singularity, false);
             if (sends) {
-                pad.getModeInventory().insertItem(0, new ItemStack(AEItems.CELL_COMPONENT_1K), false);
+                pad.getModeInventory().insertItem(0, new ItemStack(ModRegistries.ENTITY_COMPONENT_1K.get()), false);
             }
             return pad;
         }
