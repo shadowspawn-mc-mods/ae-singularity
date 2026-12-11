@@ -404,7 +404,7 @@ Phase 8 status (branch `feature/mixed-components`):
 - [x] Arrivals in the receiver's own area; GameTest `arrivalsLandInTheReceiversArea` (48 GameTests)
 - [x] Outline: blue for the cube that moves, half-transparent orange for the unused rest; synced as the pad's active range
 - [x] Testbed rigs `spatial_sizes` (3x3x3 with 1x1x1, button) and `entity_sizes` (4k with 1k), outlines on
-- [ ] Hand tested in the dev client
+- [x] Hand tested in the dev client
 
 ## Decisions
 
