@@ -23,6 +23,7 @@ import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.Vec3d;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
+import io.github.myrddraall.mcsingularity.transfer.Protection;
 import io.github.myrddraall.mcsingularity.transfer.ShipReach;
 import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
@@ -88,8 +89,11 @@ public final class PadGridService implements IGridServiceProvider {
 
         for (var entry : byFrequency.entrySet()) {
             var group = entry.getValue();
-            // Copies of a pad (schematics, /clone) can put a third one on another grid: count them all.
-            int count = Math.max(group.size(), SingularityRegistry.liveCount(entry.getKey()));
+            // Copies of a pad (schematics, /clone) can put a third one on another grid, or in an unloaded chunk:
+            // count the live pads and the ends the registry knows of.
+            var server = group.getFirst().getServerLevel().getServer();
+            int count = Math.max(group.size(), Math.max(SingularityRegistry.liveCount(entry.getKey()),
+                    SingularityRegistry.endCount(server, entry.getKey())));
             if (count > 2) {
                 group.forEach(p -> p.setStatus(PadStatus.ERROR_FULL, count));
             } else if (group.size() == 1) {
@@ -194,7 +198,8 @@ public final class PadGridService implements IGridServiceProvider {
      * level, the two swap areas overlap, {@code a} is in {@code b}'s area, or {@code b} is in {@code a}'s.
      */
     private static int interference(TeleporterPadPart a, TeleporterPadPart b) {
-        if (a.getServerLevel() != b.getServerLevel()) {
+        var level = a.getServerLevel();
+        if (level != b.getServerLevel()) {
             return 0;
         }
         int range = Math.min(a.getRange(), b.getRange());
@@ -202,6 +207,11 @@ public final class PadGridService implements IGridServiceProvider {
         var areaB = b.getArea(range);
         if (areaA == null || areaB == null) {
             return 0;
+        }
+        if (!a.getSpace().isWorld() || !b.getSpace().isWorld()) {
+            // A pad on a ship: its cube is in the ship's grid, so compare the blocks the cells reach.
+            return SpatialSwap.interference(level, min(areaA), ShipReach.of(level, a.getPos()), a.getPos(),
+                    min(areaB), ShipReach.of(level, b.getPos()), b.getPos(), range);
         }
         int causes = 0;
         if (SpatialSwap.overlaps(min(areaA), min(areaB), range)) {
@@ -259,20 +269,21 @@ public final class PadGridService implements IGridServiceProvider {
         long costTo = LinkRules.swapCost(costs, perBlock, side(to), range);
         if (!to.canReceive() || !from.canPay(costFrom) || !to.canPay(costTo)) {
             from.consumePulse(false);
-            from.startCooldown(cooldown(Config.SCAN_COOLDOWN.get(), from));
+            from.startCooldown(Config.SCAN_COOLDOWN.get());
             return true;
         }
         from.consumePulse(true);
         to.consumeReceivePulse();
         var arrived = SpatialSwap.swap(levelFrom, min(areaFrom), from.getSpace(), ShipReach.of(levelFrom, from.getPos()),
-                levelTo, min(areaTo), to.getSpace(), ShipReach.of(levelTo, to.getPos()), range,
+                Protection.of(levelFrom, from.getOwner()), levelTo, min(areaTo), to.getSpace(),
+                ShipReach.of(levelTo, to.getPos()), Protection.of(levelTo, to.getOwner()), range,
                 List.of(new SpatialSwap.Slot(levelFrom, from.getPos()), new SpatialSwap.Slot(levelTo, to.getPos())));
         TeleportSickness.apply(arrived);
         log("spatial swap", from, to, arrived);
         from.pay(costFrom);
         to.pay(costTo);
-        from.startCooldown(cooldown(Config.SPATIAL_COOLDOWN.get(), from));
-        to.startCooldown(cooldown(Config.SPATIAL_COOLDOWN.get(), to));
+        from.startCooldown(Config.SPATIAL_COOLDOWN.get());
+        to.startCooldown(Config.SPATIAL_COOLDOWN.get());
         return true;
     }
 
@@ -284,8 +295,8 @@ public final class PadGridService implements IGridServiceProvider {
      * <p>Whenever the sender is ready and can pay for a scan, it pays and scans once. Entities found
      * are teleported at once: the sender pays the send cost, the receiver the receive cost, and the
      * sender takes the send cooldown (receiving never has a cooldown). A scan that teleports
-     * nothing (nothing there, the partner cannot receive, or either pad cannot pay) costs only the
-     * scan and takes the scan cooldown.
+     * nothing (nothing there, the partner cannot receive, either pad cannot pay, or nothing found has a free,
+     * allowed spot to land on) costs only the scan and takes the scan cooldown.
      */
     private void trySend(TeleporterPadPart from, TeleporterPadPart to) {
         if (!from.canSend()) {
@@ -299,30 +310,39 @@ public final class PadGridService implements IGridServiceProvider {
         }
         from.pay(scan);
         var fromSpace = from.getSpace();
-        var found = EntityTransfer.scan(from.getServerLevel(), src, fromSpace, from.getPadMode().sendsOnlyItems);
+        var found = EntityTransfer.scan(from.getServerLevel(), src, fromSpace, kind(from),
+                Protection.of(from.getServerLevel(), from.getOwner()));
         long[] cost = LinkRules.transferCosts(costs(), side(from), true, side(to), false);
-        if (found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])) {
+        var arrived = found.isEmpty() || !to.canReceive() || !from.canPay(cost[0]) || !to.canPay(cost[1])
+                ? List.<Entity>of()
+                : EntityTransfer.move(found, src, fromSpace, to.getServerLevel(), dst, to.getSpace(),
+                        Protection.of(to.getServerLevel(), to.getOwner()));
+        if (arrived.isEmpty()) {
             from.consumePulse(false);
-            from.startCooldown(cooldown(Config.SCAN_COOLDOWN.get(), from));
+            from.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
         }
         from.consumePulse(true);
         to.consumeReceivePulse();
-        var arrived = EntityTransfer.move(found, src, fromSpace, to.getServerLevel(), dst, to.getSpace());
         TeleportSickness.apply(arrived);
         log("send", from, to, arrived);
         from.pay(cost[0]);
         to.pay(cost[1]);
-        from.startCooldown(cooldown(Config.SEND_COOLDOWN.get(), from));
+        from.startCooldown(Config.SEND_COOLDOWN.get());
         to.flash(from.getCooldownMax()); // arrivals: fades with the sender
+    }
+
+    /** What a pad's scan looks for: only items for a storage component, else every entity. */
+    private static EntityTransfer.Kind kind(TeleporterPadPart pad) {
+        return pad.getPadMode().sendsOnlyItems ? EntityTransfer.Kind.ITEMS : EntityTransfer.Kind.ENTITY;
     }
 
     /**
      * Two-way: both pads pay for and run their scans, then each side's entities go to the other.
      * A pad whose scan found something pays the send cost and takes the send cooldown; a pad that
      * gets arrivals pays the receive cost. So if both scans found something, both pay scan, send
-     * and receive. If nothing is found, or either pad cannot pay, both pay only their scans and
-     * take the scan cooldown.
+     * and receive. If nothing is found, either pad cannot pay, or nothing found can land, both pay only their
+     * scans and take the scan cooldown. An entity in both areas (they overlap) goes from A to B only.
      */
     private void trySwap(TeleporterPadPart a, TeleporterPadPart b) {
         // Each pad's entities land in the other's own area, their positions scaled to fit.
@@ -337,20 +357,28 @@ public final class PadGridService implements IGridServiceProvider {
         b.pay(scanCost(b));
         var spaceA = a.getSpace();
         var spaceB = b.getSpace();
-        var foundA = EntityTransfer.scan(a.getServerLevel(), srcA, spaceA, a.getPadMode().sendsOnlyItems);
-        var foundB = EntityTransfer.scan(b.getServerLevel(), srcB, spaceB, b.getPadMode().sendsOnlyItems);
-        boolean aSends = !foundA.isEmpty();
-        boolean bSends = !foundB.isEmpty();
-        long[] cost = LinkRules.transferCosts(costs(), side(a), aSends, side(b), bSends);
-        int scanA = cooldown(Config.SCAN_COOLDOWN.get(), a);
-        int scanB = cooldown(Config.SCAN_COOLDOWN.get(), b);
-        if ((!aSends && !bSends) || !a.canPay(cost[0]) || !b.canPay(cost[1])) {
+        var levelA = a.getServerLevel();
+        var levelB = b.getServerLevel();
+        var allowedA = Protection.of(levelA, a.getOwner());
+        var allowedB = Protection.of(levelB, b.getOwner());
+        var foundA = EntityTransfer.scan(levelA, srcA, spaceA, kind(a), allowedA);
+        var foundB = new ArrayList<>(EntityTransfer.scan(levelB, srcB, spaceB, kind(b), allowedB));
+        foundB.removeAll(foundA); // overlapping areas: one move, not there and straight back
+        long[] cost = LinkRules.transferCosts(costs(), side(a), !foundA.isEmpty(), side(b), !foundB.isEmpty());
+        // Both scans ran first, so A's arrivals at B are not sent straight back.
+        boolean pays = a.canPay(cost[0]) && b.canPay(cost[1]);
+        var arrivedB = pays ? EntityTransfer.move(foundA, srcA, spaceA, levelB, dstB, spaceB, allowedB) : List.<Entity>of();
+        var arrivedA = pays ? EntityTransfer.move(foundB, srcB, spaceB, levelA, dstA, spaceA, allowedA) : List.<Entity>of();
+        boolean aSends = !arrivedB.isEmpty();
+        boolean bSends = !arrivedA.isEmpty();
+        if (!aSends && !bSends) {
             a.consumePulse(false);
             b.consumePulse(false);
-            a.startCooldown(scanA);
-            b.startCooldown(scanB);
+            a.startCooldown(Config.SCAN_COOLDOWN.get());
+            b.startCooldown(Config.SCAN_COOLDOWN.get());
             return;
         }
+        cost = LinkRules.transferCosts(costs(), side(a), aSends, side(b), bSends);
         a.consumePulse(aSends);
         b.consumePulse(bSends);
         if (aSends) {
@@ -359,17 +387,14 @@ public final class PadGridService implements IGridServiceProvider {
         if (bSends) {
             a.consumeReceivePulse();
         }
-        // Both scans ran first, so A's arrivals at B are not sent straight back.
-        var arrivedB = EntityTransfer.move(foundA, srcA, spaceA, b.getServerLevel(), dstB, spaceB);
-        var arrivedA = EntityTransfer.move(foundB, srcB, spaceB, a.getServerLevel(), dstA, spaceA);
         TeleportSickness.apply(arrivedB);
         TeleportSickness.apply(arrivedA);
         log("swap", a, b, arrivedB);
         log("swap", b, a, arrivedA);
         a.pay(cost[0]);
         b.pay(cost[1]);
-        a.startCooldown(aSends ? cooldown(Config.SEND_COOLDOWN.get(), a) : scanA);
-        b.startCooldown(bSends ? cooldown(Config.SEND_COOLDOWN.get(), b) : scanB);
+        a.startCooldown(aSends ? Config.SEND_COOLDOWN.get() : Config.SCAN_COOLDOWN.get());
+        b.startCooldown(bSends ? Config.SEND_COOLDOWN.get() : Config.SCAN_COOLDOWN.get());
     }
 
     static LinkRules.Costs costs() {

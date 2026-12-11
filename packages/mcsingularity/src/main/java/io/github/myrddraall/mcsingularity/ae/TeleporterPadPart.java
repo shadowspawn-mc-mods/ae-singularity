@@ -92,6 +92,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private SendMode sendMode = SendMode.IGNORE;
     private ReceiveMode receiveMode = ReceiveMode.IGNORE;
     private int cooldown;
+    /** The cooldown's full length, and the config length it came from before Acceleration Cards (to rescale it). */
+    private int cooldownMax = 1;
+    private int cooldownBase;
     private boolean pendingPulse;
     private boolean pendingReceivePulse;
     private boolean lastPowered;
@@ -123,7 +126,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private PadStatus status = PadStatus.OFFLINE;
     /** What exactly is wrong, for statuses that need it (see {@link PadStatus}). */
     private int statusDetail;
-    private int cooldownMax = 1;
+    /** While a Memory Card's settings go in: AE2 takes every card out and puts them back, so cells must not drop. */
+    private boolean importing;
     @Nullable
     private TeleporterPadPart partner;
 
@@ -253,6 +257,13 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
         return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
                 getAreaDistance());
+    }
+
+    /** The player who placed the pad, for protection checks; null if unknown (placed by a machine or a command). */
+    @Nullable
+    public UUID getOwner() {
+        var node = getMainNode().getNode();
+        return node == null ? null : node.getOwningPlayerProfileId();
     }
 
     /** Grid online, powered and has a channel. */
@@ -398,11 +409,35 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         }
     }
 
-    /** Called on every scan (and swap): starts the cooldown and flashes the centre glow, fading over it. */
-    public void startCooldown(int ticks) {
-        cooldown = ticks;
-        cooldownMax = Math.max(1, ticks);
+    /**
+     * Called on every scan (and swap): starts a cooldown of {@code base} ticks (a config length), shortened by the
+     * pad's Acceleration Cards, and flashes the centre glow, fading over it.
+     */
+    public void startCooldown(int base) {
+        cooldownBase = Math.max(0, base);
+        cooldownMax = cooldownFor(cooldownBase);
+        cooldown = cooldownMax;
         flash(cooldownMax);
+    }
+
+    private int cooldownFor(int base) {
+        double reduction = Config.SPEC.isLoaded() ? Config.COOLDOWN_REDUCTION_PER_CARD.get() : 0;
+        return LinkRules.cooldown(base, getAccelerationCards(), reduction);
+    }
+
+    /** Acceleration Cards changed: a running cooldown keeps the share of it that is left, of the new length. */
+    private void rescaleCooldown() {
+        if (cooldownBase <= 0 || cooldownMax <= 0) {
+            return;
+        }
+        int max = cooldownFor(cooldownBase);
+        if (max != cooldownMax) {
+            if (cooldown > 0) {
+                cooldown = Math.max(1, (int) Math.round(cooldown * (double) max / cooldownMax));
+            }
+            cooldownMax = max;
+            markForSave();
+        }
     }
 
     /** Flashes the centre glow on clients (a scan, or entities arriving); it fades over {@code fadeTicks}. */
@@ -713,7 +748,16 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             wakeUp();
         } else if (inv == padUpgrades) {
             updateCellLimit();
-            dropExcessCells();
+            if (!importing) {
+                dropExcessCells();
+            }
+            rescaleCooldown();
+            if (!hasRedstoneCard() && (pendingPulse || pendingReceivePulse)) {
+                // A pulse latched before the card came out must not fire when it goes back in.
+                pendingPulse = false;
+                pendingReceivePulse = false;
+                markForSave();
+            }
             upgradesChanged();
             wakeUp();
         }
@@ -796,6 +840,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         sendMode = readEnum(SendMode.class, data.getString("sendMode"), SendMode.IGNORE);
         receiveMode = readEnum(ReceiveMode.class, data.getString("receiveMode"), ReceiveMode.IGNORE);
         cooldown = data.getInt("cooldown");
+        cooldownBase = data.getInt("cooldownBase");
+        cooldownMax = Math.max(1, data.contains("cooldownMax") ? data.getInt("cooldownMax") : cooldown);
         pendingPulse = data.getBoolean("pendingPulse");
         pendingReceivePulse = data.getBoolean("pendingReceivePulse");
         lastPowered = data.getBoolean("lastPowered");
@@ -814,6 +860,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         data.putString("sendMode", sendMode.name());
         data.putString("receiveMode", receiveMode.name());
         data.putInt("cooldown", cooldown);
+        data.putInt("cooldownBase", cooldownBase);
+        data.putInt("cooldownMax", cooldownMax);
         data.putBoolean("pendingPulse", pendingPulse);
         data.putBoolean("pendingReceivePulse", pendingReceivePulse);
         data.putBoolean("lastPowered", lastPowered);
@@ -960,7 +1008,15 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     @Override
     public void importSettings(SettingsFrom mode, DataComponentMap input, @Nullable Player player) {
-        super.importSettings(mode, input, player);
+        importing = true;
+        try {
+            super.importSettings(mode, input, player);
+        } finally {
+            importing = false;
+        }
+        // Only now, with the cards back in, drop the cells that really no longer fit.
+        updateCellLimit();
+        dropExcessCells();
         var settings = input.get(ModRegistries.EXPORTED_PAD_SETTINGS.get());
         if (mode != SettingsFrom.MEMORY_CARD || settings == null) {
             return;

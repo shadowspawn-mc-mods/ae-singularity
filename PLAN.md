@@ -425,6 +425,30 @@ Phase 9 status (branch `feature/entity-components`):
 - [x] Testbed rig `items_only`: AE2 1k pad sends items only, entity pad sends everything back
 - [x] Hand tested in the dev client
 
+**Phase 10: Review fixes**
+
+A logic review of the teleporter (2026-12-11) found 13 holes. Decisions on how each is closed:
+- Dragons: the scan skips multipart pieces (`PartEntity`) and anything in the new entity tag `mcsingularity:teleport_blacklist` (the Ender Dragon by default). Moving a dragon part used to clone the dragon in the other dimension.
+- Claims: a pad acts as its owner (the grid node's owning player) through AE2's fake player. A block is protected when `mayInteract` fails or a `BreakEvent` for it is cancelled, as AE2's Matter Cannon checks. Protected blocks don't swap, entities standing in protected blocks aren't picked up, and nothing lands in one.
+- The world's edge: a spatial cell swaps only if it is inside build height, below the dimension's logical height (the Nether roof) and inside the world border. Cells on a Sable ship skip the last two checks.
+- Swapped blocks that can't stay where they land (torches, buttons) drop as items instead of vanishing.
+- Spatial swaps move everything standing in the cube, including entities other pads skip (immune mobs, item frames), so nothing is left inside a block.
+- Arrivals: an entity lands at its mapped spot or straight above or below it inside the receiver's area, in free space, inside the world and not in a protected block. If there is no such spot it stays home, and the pad pays nothing.
+- Config `playersMustSneak` (off by default): entity pads send a player only while they sneak, a vehicle only if every player on it sneaks. Spatial swaps ignore it.
+- Sleepers wake before they go. Item frames, paintings and leashes stay on their wall.
+- A two-way pair whose areas overlap moves each entity once.
+- Ship pads: overlap between two pads on different grids (ship and world, two ships) is checked in world blocks, not in grid coordinates.
+- Memory Card import keeps the energy cells it can hold.
+- Removing the Redstone Card drops a latched pulse.
+- A running cooldown scales when Acceleration Cards change.
+- "Too many pads" counts every recorded end of the singularity, loaded or not.
+- Registry lookups are indexed by frequency.
+
+Phase 10 status (branch `fix/teleporter-review`):
+- [x] Fixes above; `SafetyTests` adds 18 GameTests (68 GameTests)
+- [x] Testbed rigs `safe_landing` (slabs over the receiver), `spatial_edges` (wall torch and item frame at a swap's edge) and `frames_stay` (item frame on an entity pad)
+- [ ] Hand tested in the dev client
+
 ## Decisions
 
 1. **Pad form:** an AE2 cable-bus part, as in the old mod. No full-block pad.
