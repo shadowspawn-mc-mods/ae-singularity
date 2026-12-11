@@ -19,6 +19,7 @@ import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.LinkMode;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
+import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.Vec3d;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
@@ -276,7 +277,8 @@ public final class PadGridService implements IGridServiceProvider {
     }
 
     /**
-     * One-way: entities in {@code from}'s area go to {@code to}. Area size is the sender's range.
+     * One-way: entities in {@code from}'s area go to {@code to}'s, their positions scaled to fit when the sizes
+     * differ. A receive-only pad has no area of its own, so its arrivals land in a cube the sender's size.
      * The pads may be in different levels: {@code from} scans its own, arrivals land in {@code to}'s.
      *
      * <p>Whenever the sender is ready and can pay for a scan, it pays and scans once. Entities found
@@ -289,9 +291,8 @@ public final class PadGridService implements IGridServiceProvider {
         if (!from.canSend()) {
             return;
         }
-        int range = from.getRange();
-        var src = from.getArea(range);
-        var dst = to.getArea(range);
+        var src = from.getArea(from.getRange());
+        var dst = to.getArea(arrivalRange(from, to));
         long scan = scanCost(from);
         if (src == null || dst == null || !from.canPay(scan)) {
             return; // no energy for a scan: wait until there is
@@ -324,12 +325,12 @@ public final class PadGridService implements IGridServiceProvider {
      * take the scan cooldown.
      */
     private void trySwap(TeleporterPadPart a, TeleporterPadPart b) {
-        // Each side's entities land in an area the size of their own pad's range.
+        // Each pad's entities land in the other's own area, their positions scaled to fit.
         var srcA = a.getArea(a.getRange());
         var srcB = b.getArea(b.getRange());
-        var dstB = b.getArea(a.getRange());
-        var dstA = a.getArea(b.getRange());
-        if (srcA == null || srcB == null || dstA == null || dstB == null) {
+        var dstB = srcB;
+        var dstA = srcA;
+        if (srcA == null || srcB == null) {
             return;
         }
         a.pay(scanCost(a));
@@ -382,6 +383,11 @@ public final class PadGridService implements IGridServiceProvider {
 
     static LinkRules.Side side(TeleporterPadPart pad) {
         return new LinkRules.Side(pad.getRange(), pad.getAccelerationCards(), pad.getEnergyCards());
+    }
+
+    /** Side of the cube arrivals land in: the receiver's own, or the sender's when the receiver has none. */
+    private static int arrivalRange(TeleporterPadPart from, TeleporterPadPart to) {
+        return to.getPadMode() == PadMode.RECEIVE_ONLY ? from.getRange() : to.getRange();
     }
 
     static int cooldown(int base, TeleporterPadPart pad) {

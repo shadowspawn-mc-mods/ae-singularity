@@ -100,11 +100,14 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     /** This end of the pair, for {@link SingularityRegistry}; kept through Create moves. Null without a singularity. */
     @Nullable
     private UUID endId;
-    /** What clients were last sent for the outline: shown, side length, offset. */
+    /** What clients were last sent for the outline: shown, side length, offset, side length that swaps. */
     private int syncedOutline = -1;
     /** Client only: the outline to draw, or null. */
     @Nullable
     private Box clientOutline;
+    /** Client only: the part of the outline that swaps, when smaller than the outline; else null. */
+    @Nullable
+    private Box clientActive;
     /** Client only: whether the pad shows its "linked" lights. */
     private boolean clientLinked;
     /** Flashes so far (not saved): each new one tells clients to flash the centre glow. */
@@ -462,6 +465,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE && status != PadStatus.INTERFERENCE) {
             partner = null;
         }
+        syncOutline(); // the partner's size sets how much of a spatial area swaps
     }
 
     /** The pad holding the other half of the pair, while both are on this grid. */
@@ -862,11 +866,29 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         if (isClientSide() || getHost() == null) {
             return;
         }
-        int packed = outlineShown() ? (getRange() << 8) | (getAreaDistance() << 1) | 1 : 0;
+        int packed = outlineShown() ? (getActiveRange() << 16) | (getRange() << 8) | (getAreaDistance() << 1) | 1 : 0;
         if (packed != syncedOutline) {
             syncedOutline = packed;
             getHost().markForUpdate();
         }
+    }
+
+    /**
+     * Side length of the cube that actually moves: a spatial pair swaps the smaller pad's cube, so on the bigger
+     * pad only part of its area swaps. Otherwise the pad's own range.
+     */
+    public int getActiveRange() {
+        var p = getPartner();
+        if (getPadMode() == PadMode.SPATIAL && p != null && p.getPadMode() == PadMode.SPATIAL) {
+            return Math.min(getRange(), p.getRange());
+        }
+        return getRange();
+    }
+
+    /** Client only: the part of the outline that swaps when it is smaller than the outline; else null. */
+    @Nullable
+    public Box getClientActive() {
+        return clientActive;
     }
 
     /** Client only: the outline to draw, in the pad's own block grid; null when off. */
@@ -880,6 +902,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         super.writeToStream(data);
         data.writeBoolean(outlineShown());
         data.writeVarInt(getRange());
+        data.writeVarInt(getActiveRange());
         data.writeVarInt(getAreaDistance());
         data.writeBoolean(status == PadStatus.LINKED);
         data.writeVarInt(flashes);
@@ -891,6 +914,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         boolean changed = super.readFromStream(data);
         boolean show = data.readBoolean();
         int range = data.readVarInt();
+        int active = data.readVarInt();
         int distance = data.readVarInt();
         boolean linked = data.readBoolean();
         changed |= linked != clientLinked;
@@ -906,6 +930,10 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         var side = getSide();
         clientOutline = show && pos != null && side != null
                 ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
+                        distance)
+                : null;
+        clientActive = clientOutline != null && active < range
+                ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], active,
                         distance)
                 : null;
         AreaOutlines.update(this);
@@ -924,6 +952,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     public void removeFromWorld() {
         if (isClientSide()) {
             clientOutline = null;
+            clientActive = null;
             AreaOutlines.update(this);
         } else {
             SingularityRegistry.removed(this); // before super: the host still knows where the pad was
