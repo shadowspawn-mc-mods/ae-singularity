@@ -57,7 +57,7 @@ Behaviour to keep:
 - **Redstone** (only with a Redstone Card; without one the pad always runs).
   - Send: always, high signal, low signal, send on pulse (one pulse, one scan), scan on pulse (one pulse starts scanning until something is sent), never.
   - Receive: always, high signal, low signal, receive on pulse (one arrival per pulse), never.
-  - A pulse is a rising edge; it waits out any cooldown.
+  - A pulse is a rising edge; a send pulse during the cooldown is dropped (decided 2026-12-11: a remembered pulse fired after a moving ship had swung away).
 - **Teleport mechanics.**
   - Passengers are handled: the vehicle is teleported first and riders remount.
   - Entity chunks at both ends are loaded for the duration of the transfer.

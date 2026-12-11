@@ -326,7 +326,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /**
      * Arms a pulse-mode pad when its redstone signal turns on. Called on neighbour changes and every
-     * tick by {@link PadGridService}, so no edge is missed. A pulse waits out any cooldown. Send
+     * tick by {@link PadGridService}, so no edge is missed. A send pulse that comes during the
+     * pad's cooldown is dropped: it does not fire later, when what was in the area may have moved on. Send
      * on pulse: the next scan uses it up whatever it finds. Scan on pulse: it lasts until something
      * is sent (see {@link #consumePulse(boolean)}). Receive on pulse: it lasts until one send
      * arrives (see {@link #consumeReceivePulse()}). The signal must go off and on again to arm a
@@ -335,7 +336,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     public void updateRedstone() {
         boolean powered = hasRedstoneSignal();
         if (powered && !lastPowered) {
-            if (effectiveSendMode().isPulsed() && !pendingPulse) {
+            if (effectiveSendMode().isPulsed() && !pendingPulse && cooldown <= 0) {
                 pendingPulse = true;
                 markForSave();
             }
