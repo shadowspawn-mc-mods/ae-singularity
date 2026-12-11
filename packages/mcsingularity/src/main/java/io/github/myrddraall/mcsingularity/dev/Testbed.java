@@ -2,6 +2,7 @@ package io.github.myrddraall.mcsingularity.dev;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -15,7 +16,11 @@ import appeng.core.definitions.ItemDefinition;
 import appeng.api.ids.AEComponents;
 import appeng.blockentity.qnb.QuantumBridgeBlockEntity;
 import io.github.myrddraall.mcsingularity.MCSingularity;
+import io.github.myrddraall.mcsingularity.ae.SingularityRegistry;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
+import io.github.myrddraall.mcsingularity.core.PadStatus;
+import io.github.myrddraall.mcsingularity.transfer.ShipReach;
+import net.minecraft.nbt.ListTag;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
@@ -45,10 +50,18 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.storage.LevelResource;
 import dev.ryanhcode.sable.companion.math.BoundingBox3d;
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.Minecart;
+import net.neoforged.neoforge.common.Tags;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.state.properties.AttachFace;
@@ -59,6 +72,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * Dev-only test rigs, built into the overworld when the dev client loads a world. Each rig has a
@@ -74,11 +88,24 @@ public final class Testbed {
     private static final int LENGTH = 10; // cable length; pads at +2 and +7
     private static final long FREQ_BASE = 7_000_000L;
 
-    private record Rig(String name, int version, String[] sign, Consumer<Ctx> build, String needsMod) {
+    /**
+     * A rig. With a {@code cycle} it is a moving rig, built only in the {@link #MOVING_WORLD} world, with a Loop lever, a
+     * Reset button and a second sign ({@code expect}: what should happen); the others are built in any other world.
+     */
+    private record Rig(String name, int version, String[] sign, Consumer<Ctx> build, String needsMod,
+            BiConsumer<Ctx, RigRun> cycle, String[] expect) {
+        boolean moving() {
+            return cycle != null;
+        }
     }
 
+    /** The dev world (save folder) for moving rigs: ./gradlew runClient -PwithShips -PquickPlay="Moving Rigs". */
+    static final String MOVING_WORLD = "Moving Rigs";
+    private static final int SPACING = 40; // blocks between moving rigs
+    private static final double NEAR = 64; // a loop starts a cycle only with a player this close
+
     /** Where a rig is being built: its lane's west end at ground level. */
-    private record Ctx(ServerLevel level, BlockPos start, long freq) {
+    private record Ctx(ServerLevel level, BlockPos start, long freq, RigRun run) {
         BlockPos at(int dx) {
             return start.east(dx);
         }
@@ -92,7 +119,11 @@ public final class Testbed {
         }
 
         TeleporterPadPart pad(BlockPos pos, ItemDefinition<?> component) {
-            var pad = PartHelper.setPart(level, pos, Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
+            return pad(pos, Direction.UP, component, freq);
+        }
+
+        TeleporterPadPart pad(BlockPos pos, Direction side, ItemDefinition<?> component, long freq) {
+            var pad = PartHelper.setPart(level, pos, side, null, ModRegistries.TELEPORTER_PAD.get());
             if (pad == null) {
                 throw new IllegalStateException("could not place a pad at " + pos);
             }
@@ -228,7 +259,7 @@ public final class Testbed {
             PartHelper.setPart(nether, base.east(5).south(2), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             var linkB = base.east(5).above(2).south(2);
             bridgeRing(nether, linkB);
-            new Ctx(nether, base, c.freq()).pad(base.east(2), AEItems.CELL_COMPONENT_1K);
+            new Ctx(nether, base, c.freq(), null).pad(base.east(2), AEItems.CELL_COMPONENT_1K);
             sign(nether, base.west(1).north(1), new String[] { "Back to the", "Overworld: step", "on the pad", "" });
 
             // The rings form over the next ticks; give both chambers the same singularity after.
@@ -482,9 +513,693 @@ public final class Testbed {
                 }
             }
         });
+        // Moving rigs (Phase 7). Each shows one case. A lever by the signs loops it; the button resets (rebuilds) it.
+        // The second sign says what should happen. Cranes are Aeronautics booms on Simulated swivel bearings facing up,
+        // turned by Create Sequenced Gearshifts; a boom becomes a ship on its first turn.
+
+        // Crane pile: crane X's pad, under its boom tip facing down, swaps a pile on a stand with lane pad A's cube.
+        motionRig("crane_pile", 1, "simulated", new String[] { "Crane pile", "Lever: loop", "Button: reset", "" },
+                new String[] { "Crane swings out", "pile on stand", "<-> pad A cube,", "swings back" }, c -> {
+            var level = c.level();
+            clearRegion(level, c.at(12).offset(0, 0, -6), c.at(30).offset(0, 11, 8));
+            laneSpatial(c, c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT, c.freq(), SendMode.PULSE);
+            laneCube(level, c.padA().above());
+            var linkA = laneRing(c);
+            var x = tallCrane(c, c.at(20), new int[] { 180, 0, -180 }, c.freq());
+            pileStand(level, c.at(14)); // under X's tip once it has turned 180
+            linkBridges(level, linkA, x.link());
+        }, (c, run) -> {
+            var level = c.level();
+            var x = craneAt(c.at(20), 6);
+            var lane = cube(c.padA().above(), 3);
+            var stand = cube(c.at(14).above(4), 3);
+            run.await("pad A linked and cooled down", 400, () -> ready(level, c.padA()),
+                            () -> "pad A: " + status(level, c.padA()))
+                    .act("crane out", () -> press(level, x.button()))
+                    .await("crane out", 400, () -> step(level, x.sequencer()) == 1).waitTicks(40)
+                    .act("pad A swaps", () -> press(level, c.padA().north()))
+                    .waitTicks(20)
+                    .check("one chest of 12 diamonds, on the stand or at pad A", () -> chests(level, lane, 12)
+                            + chests(level, stand, 12) == 1, () -> "stand: " + describe(level, stand) + "; pad A: "
+                            + describe(level, lane))
+                    .act("crane back", () -> press(level, x.button()))
+                    .await("crane back", 400, () -> step(level, x.sequencer()) == -1).waitTicks(40);
+        });
+
+        // Ship pass: crane Y's boom turns a full circle; back home, pad W (hanging over its tip, facing down) swaps the
+        // block on the tip with lane pad B's.
+        motionRig("ship_pass", 1, "simulated", new String[] { "Ship pass", "Lever: loop", "Button: reset", "" },
+                new String[] { "Boom turns 360;", "glass on its tip", "<-> lapis at", "pad B each pass" }, c -> {
+            var level = c.level();
+            clearRegion(level, c.at(12).offset(0, 0, -6), c.at(30).offset(0, 8, 8));
+            laneSpatial(c, c.padB(), AEItems.SPATIAL_2_CELL_COMPONENT, c.freq(), SendMode.PULSE);
+            level.setBlock(c.padB().above(), Blocks.LAPIS_BLOCK.defaultBlockState(), 3);
+            var y = lowCrane(c, c.at(20), new int[] { 360 });
+            level.setBlock(y.tip().above(2), Blocks.GLASS.defaultBlockState(), 3);
+            // Pad W over the tip, on a cable post out of the boom's reach, cabled to the lane.
+            cable(level, c.at(9).south(1));
+            for (int dx = 9; dx <= 28; dx++) {
+                cable(level, c.at(dx).south(2));
+            }
+            for (int dy = 1; dy <= 6; dy++) {
+                cable(level, c.at(28).south(2).above(dy));
+            }
+            cable(level, c.at(28).south(1).above(6));
+            cable(level, c.at(28).above(6));
+            cable(level, c.at(27).above(6));
+            var w = c.at(26).above(6);
+            cable(level, w);
+            var pad = c.pad(w, Direction.DOWN, AEItems.SPATIAL_2_CELL_COMPONENT, c.freq());
+            pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+            redstone(pad, SendMode.NEVER, ReceiveMode.IGNORE);
+            pad.toggleShowArea();
+        }, (c, run) -> {
+            var level = c.level();
+            var y = craneAt(c.at(20), 2);
+            var w = c.at(26).above(6);
+            var tip = new BlockPos[1];
+            var steady = new int[1];
+            run.act("reset", () -> {
+                tip[0] = null;
+                steady[0] = 0;
+            }).await("pad B linked and cooled down", 400, () -> ready(level, c.padB()),
+                            () -> "pad B: " + status(level, c.padB()))
+                    .act("boom turns", () -> press(level, y.button()))
+                    .await("boom turning", 40, () -> step(level, y.sequencer()) >= 0)
+                    .await("boom home", 600, () -> step(level, y.sequencer()) == -1)
+                    // The ship rocks a little as it stops: wait until the cell under W has held the same block of
+                    // the tip for 10 ticks, then swap in that same tick.
+                    .await("the boom's tip steady under pad W", 300, () -> {
+                        var slot = ShipReach.of(level, w).slot(w.below());
+                        if (level.getBlockState(slot).isAir() || !slot.equals(tip[0])) {
+                            tip[0] = slot;
+                            steady[0] = 0;
+                            return false;
+                        }
+                        if (++steady[0] < 10) {
+                            return false;
+                        }
+                        press(level, c.padB().north()); // pad B swaps
+                        return true;
+                    })
+                    .waitTicks(20)
+                    .check("glass and lapis traded places", () -> {
+                        var atB = level.getBlockState(c.padB().above());
+                        var atTip = level.getBlockState(tip[0]);
+                        return atB.is(Blocks.GLASS) && atTip.is(Blocks.LAPIS_BLOCK)
+                                || atB.is(Blocks.LAPIS_BLOCK) && atTip.is(Blocks.GLASS);
+                    }, () -> {
+                        var now = ShipReach.of(level, w).slot(w.below());
+                        return "pad B: " + level.getBlockState(c.padB().above()) + ", tip " + tip[0].toShortString() + ": "
+                                + level.getBlockState(tip[0]) + ", now " + now.toShortString() + ": " + level.getBlockState(now)
+                                + ", world under W: " + level.getBlockState(w.below());
+                    });
+        });
+
+        // Ship to ship: low crane Y swings under tall crane X; X's pad (facing down) swaps Y's cargo with lane pad A's
+        // cube, then Y swings back. X turns a full circle each loop, so it is a ship too.
+        motionRig("ship_to_ship", 2, "simulated", new String[] { "Ship to ship", "Lever: loop", "Button: reset", "" },
+                new String[] { "Low boom swings", "under high one;", "its cargo <->", "pad A cube" }, c -> {
+            var level = c.level();
+            clearRegion(level, c.at(12).offset(0, 0, -6), c.at(40).offset(0, 11, 8));
+            laneSpatial(c, c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT, c.freq(), SendMode.PULSE);
+            // Cargo only in cells that land on the low boom (east of the centre: the boom side), so all of it joins
+            // the boom; a cell past its tip would be outside every ship and go to the world.
+            level.setBlock(c.padA().above().east(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+            level.setBlock(c.padA().above().east().above(), Blocks.LANTERN.defaultBlockState(), 3);
+            var linkA = laneRing(c);
+            var x = tallCrane(c, c.at(20), new int[] { 360 }, c.freq());
+            var y = lowCrane(c, c.at(32), new int[] { 180, 0, -180 });
+            level.setBlock(y.tip().above(2), Blocks.LAPIS_BLOCK.defaultBlockState(), 3);
+            linkBridges(level, linkA, x.link());
+        }, (c, run) -> {
+            var level = c.level();
+            var x = craneAt(c.at(20), 6);
+            var y = craneAt(c.at(32), 2);
+            var lane = cube(c.padA().above(), 3);
+            run.await("pad A linked and cooled down", 400, () -> ready(level, c.padA()),
+                            () -> "pad A: " + status(level, c.padA()))
+                    .act("both turn", () -> {
+                        press(level, x.button());
+                        press(level, y.button());
+                    })
+                    .await("low boom under", 600, () -> step(level, y.sequencer()) == 1
+                            && step(level, x.sequencer()) == -1).waitTicks(40)
+                    .act("pad A swaps", () -> press(level, c.padA().north()))
+                    .waitTicks(20)
+                    .check("gold is at pad A or on the low boom", () -> {
+                        int atA = count(level, lane, Blocks.GOLD_BLOCK);
+                        return atA == 1 || atA == 0 && count(level, lane, Blocks.HAY_BLOCK) == 1;
+                    }, () -> "pad A: " + describe(level, lane))
+                    .act("low boom back", () -> press(level, y.button()))
+                    .await("low boom back", 400, () -> step(level, y.sequencer()) == -1).waitTicks(40)
+                    // What the tall crane sent onto the low boom joined it: none of it was left hanging in the world.
+                    .check("no cargo left floating", () -> floating(level, c) == 0,
+                            () -> "floating: " + floatingWhere(level, c) + " (low tip " + y.tip().subtract(c.start())
+                                    + ", tall tip " + x.tip().subtract(c.start()) + ")");
+        });
+
+        // Bearing swap (Create): pads A and B swap 3x3x3 cubes; a mechanical bearing turning a plank arm sits in cube
+        // A's corner. Moving the bearing away from its arm would delete the arm, so it stays.
+        motionRig("bearing_swap", 1, "create", new String[] { "Bearing swap", "Lever: loop", "Button: reset", "" },
+                new String[] { "Cubes swap", "every 5 s; the", "bearing + arm", "stay at A" }, c -> {
+            var level = c.level();
+            laneSpatial(c, c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT, c.freq(), SendMode.PULSE);
+            laneSpatial(c, c.padB(), AEItems.SPATIAL_16_CELL_COMPONENT, c.freq(), SendMode.NEVER);
+            bearing(level, c.at(1).above().north(), Direction.EAST);
+            level.setBlock(c.padA().above().offset(1, 2, 1), Blocks.STONE.defaultBlockState(), 3);
+            level.setBlock(c.padB().above().offset(-1, 0, 1), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+        }, (c, run) -> {
+            var level = c.level();
+            var bearing = c.at(1).above().north();
+            var near = AABB.encapsulatingFullBlocks(bearing.offset(-3, -1, -3), bearing.offset(3, 3, 3));
+            run.await("pads linked and cooled down", 400, () -> ready(level, c.padA()) && ready(level, c.padB()))
+                    .act("pad A swaps", () -> press(level, c.padA().north()))
+                    .waitTicks(20)
+                    .check("the bearing stayed", () -> level.getBlockState(bearing).getBlock() == create("mechanical_bearing")
+                            .getBlock(), () -> "at the bearing: " + level.getBlockState(bearing))
+                    .check("its arm is still there", () -> contraptions(level, near) == 1)
+                    .waitTicks(80);
+        });
+
+        // Arm in field (Create): an armor stand goes between entity pads E and F (3x3x3); a bearing turns a plank arm
+        // through E's area. Create's contraptions never teleport, so the arm stays.
+        motionRig("arm_field", 1, "create", new String[] { "Arm in field", "Lever: loop", "Button: reset", "" },
+                new String[] { "Armor stand goes", "E <-> F; the", "turning arm", "stays at E" }, c -> {
+            var level = c.level();
+            clearRegion(level, c.at(-2).offset(0, 0, 3), c.at(11).offset(0, 5, 7));
+            for (var old : level.getEntitiesOfClass(ArmorStand.class,
+                    AABB.encapsulatingFullBlocks(c.at(-2).north(2), c.at(11).south(2)).inflate(0, 4, 0))) {
+                old.discard();
+            }
+            for (var pad : new BlockPos[] { c.padA(), c.padB() }) {
+                var p = c.pad(pad, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq());
+                redstone(p, SendMode.PULSE, ReceiveMode.IGNORE);
+                c.button(pad);
+                p.toggleShowArea();
+            }
+            bearing(level, c.padA().above().south(3), Direction.NORTH);
+            // North of the pad, clear of the arm's sweep (it would push the stand out of the area).
+            level.addFreshEntity(new ArmorStand(level, c.padA().getX() + 1.5, c.padA().getY() + 1, c.padA().getZ() - 0.5));
+        }, (c, run) -> {
+            var level = c.level();
+            var nearE = AABB.encapsulatingFullBlocks(c.padA().offset(-3, 0, -1), c.padA().offset(3, 3, 6));
+            var areaA = AABB.encapsulatingFullBlocks(c.padA().offset(-1, 0, -1), c.padA().offset(1, 3, 1));
+            var areaB = AABB.encapsulatingFullBlocks(c.padB().offset(-1, 0, -1), c.padB().offset(1, 3, 1));
+            run.await("pads linked and cooled down", 400, () -> ready(level, c.padA()) && ready(level, c.padB()))
+                    .act("the pad with the stand sends", () -> press(level,
+                            (level.getEntitiesOfClass(ArmorStand.class, areaA).isEmpty() ? c.padB() : c.padA()).north()))
+                    .waitTicks(20)
+                    .check("the stand is on one pad", () -> level.getEntitiesOfClass(ArmorStand.class, areaA).size()
+                            + level.getEntitiesOfClass(ArmorStand.class, areaB).size() == 1)
+                    .check("the arm stayed at E", () -> contraptions(level, nearE) == 1
+                            && contraptions(level, areaB) == 0)
+                    .waitTicks(60);
+        });
+
+        // Minecart (Create): a chest rides a minecart contraption between entity pads G and H (3x3x3). Each has a cart
+        // assembler on a stone block: the loop powers the near one (it mounts the chest), G or H sends the cart, and
+        // the far one (unpowered) puts the chest down.
+        motionRig("minecart", 1, "create", new String[] { "Minecart", "Lever: loop", "Button: reset", "" },
+                new String[] { "Chest rides a", "cart G <-> H,", "lands with its", "3 diamonds" }, c -> {
+            var level = c.level();
+            clearItems(level, AABB.encapsulatingFullBlocks(c.at(-2).north(2), c.at(11).south(2)).inflate(0, 4, 0));
+            for (var old : level.getEntitiesOfClass(AbstractMinecart.class,
+                    AABB.encapsulatingFullBlocks(c.at(-2).north(2), c.at(11).south(2)).inflate(0, 4, 0))) {
+                old.discard();
+            }
+            var assembler = create("cart_assembler", "rail_type", "regular", "shape", "east_west");
+            for (var pad : new BlockPos[] { c.padA(), c.padB() }) {
+                var p = c.pad(pad, Direction.UP, AEItems.CELL_COMPONENT_4K, c.freq());
+                redstone(p, SendMode.PULSE, ReceiveMode.IGNORE);
+                c.button(pad);
+                level.setBlock(pad.above(), Blocks.STONE.defaultBlockState(), 3);
+                level.setBlock(pad.above(2), assembler, 3);
+            }
+            level.setBlock(c.padA().above(3), Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(c.padA().above(3)) instanceof ChestBlockEntity chest) {
+                chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+            }
+            var cart = new Minecart(EntityType.MINECART, level);
+            cart.setPos(c.padA().getX() + 0.5, c.padA().getY() + 2.0625, c.padA().getZ() + 0.5);
+            level.addFreshEntity(cart);
+        }, (c, run) -> {
+            var level = c.level();
+            var ends = new BlockPos[2]; // from, to
+            run.await("pads linked and cooled down", 400, () -> ready(level, c.padA()) && ready(level, c.padB()))
+                    .act("pick a side", () -> {
+                        boolean atA = level.getBlockState(c.padA().above(3)).is(Blocks.CHEST);
+                        ends[0] = atA ? c.padA() : c.padB();
+                        ends[1] = atA ? c.padB() : c.padA();
+                    })
+                    .act("power the near assembler", () -> level.setBlock(ends[0].above(2).north(),
+                            Blocks.REDSTONE_BLOCK.defaultBlockState(), 3))
+                    .await("the chest is on the cart", 100, () -> cartWithContraption(level, ends[0]) != null)
+                    // Send while the assembler is still powered: unpowered, it takes the chest back off the cart.
+                    // A cart that just arrived is teleport-immune for a while (teleport sickness): wait it out.
+                    .await("the cart can teleport again", 200, () -> {
+                        var cart = cartWithContraption(level, ends[0]);
+                        return cart != null && !TeleportSickness.isTeleportBlocked(cart);
+                    })
+                    .act("send", () -> press(level, ends[0].north()))
+                    .waitTicks(5)
+                    // The redstone block is in the pad's area, so it went across with the cart: unpower both sides.
+                    .act("unpower it", () -> {
+                        level.setBlock(c.padA().above(2).north(), Blocks.AIR.defaultBlockState(), 3);
+                        level.setBlock(c.padB().above(2).north(), Blocks.AIR.defaultBlockState(), 3);
+                    })
+                    .await("the chest landed on the far side with its 3 diamonds", 200,
+                            () -> level.getBlockEntity(ends[1].above(3)) instanceof ChestBlockEntity chest
+                                    && chest.getItem(0).is(Items.DIAMOND) && chest.getItem(0).getCount() == 3,
+                            () -> "near " + cartSide(level, ends[0]) + "; far " + cartSide(level, ends[1]))
+                    .waitTicks(40);
+        });
+        // Ship grab: one crane carries both pads on its own grid: pad X under its boom tip (facing down) and pad H over
+        // a hold on its deck (facing up, cube inside the ship). Swung out over a stand, X swaps the pile (blocks, a
+        // chest, items) into the hold, and the crane carries it home; the next loop puts it back on the stand.
+        motionRig("ship_grab", 1, "simulated", new String[] { "Ship grab", "Lever: loop", "Button: reset", "" },
+                new String[] { "Crane swings out", "and takes the", "pile into its", "hold (glass)" }, c -> {
+            var level = c.level();
+            clearRegion(level, c.at(12).offset(0, 0, -6), c.at(30).offset(0, 12, 8));
+            var base = c.at(20);
+            var crane = crane(level, base, 6, 6, new int[] { 180, 0, -180 });
+            var boom = crane.boom();
+            for (int k = 0; k <= 5; k++) {
+                level.setBlock(boom.east(k), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+            }
+            // The hold's floor: 3x3 of planks at k 1..3, and a glass post at its corner so the ship's bounds hold it.
+            for (int k = 1; k <= 4; k++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    level.setBlock(boom.east(k).south(dz), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+                }
+            }
+            for (int dy = 1; dy <= 4; dy++) {
+                level.setBlock(boom.east(4).north().above(dy), Blocks.GLASS.defaultBlockState(), 3);
+            }
+            level.setBlock(boom.above(), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+            for (int k = 1; k <= 6; k++) {
+                cable(level, boom.east(k).above());
+            }
+            cable(level, crane.tip());
+            var x = c.pad(crane.tip(), Direction.DOWN, AEItems.SPATIAL_16_CELL_COMPONENT, c.freq());
+            var h = c.pad(boom.east(2).above(), Direction.UP, AEItems.SPATIAL_16_CELL_COMPONENT, c.freq());
+            for (var pad : new TeleporterPadPart[] { x, h }) {
+                pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+                pad.toggleShowArea();
+            }
+            redstone(x, SendMode.PULSE, ReceiveMode.IGNORE);
+            redstone(h, SendMode.NEVER, ReceiveMode.IGNORE);
+            glue(level, boom.north(), crane.tip().above(5).south());
+            pileStand(level, c.at(14));
+        }, (c, run) -> {
+            var level = c.level();
+            var crane = craneAt(c.at(20), 6);
+            var stand = cube(c.at(14).above(4), 3);
+            var held = new BlockPos[1];
+            run.act("crane out", () -> press(level, crane.button()))
+                    .await("crane out", 400, () -> step(level, crane.sequencer()) == 1).waitTicks(40)
+                    .await("pad X cooled down", 400, () -> {
+                        var x = livePad(level, c.freq(), Direction.DOWN);
+                        return x != null && x.getCooldown() == 0;
+                    })
+                    .act("pad X swaps", () -> {
+                        var x = livePad(level, c.freq(), Direction.DOWN);
+                        var h = livePad(level, c.freq(), Direction.UP);
+                        if (x == null || h == null) {
+                            throw new IllegalStateException("crane pads not found");
+                        }
+                        held[0] = h.getPos().above();
+                        level.setBlock(x.getPos().north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+                    })
+                    .waitTicks(4)
+                    .act("pulse off", () -> {
+                        var x = livePad(level, c.freq(), Direction.DOWN);
+                        if (x != null) {
+                            level.setBlock(x.getPos().north(), Blocks.AIR.defaultBlockState(), 3);
+                        }
+                    })
+                    .waitTicks(20)
+                    .check("one chest of 12 diamonds, on the stand or in the hold", () -> chests(level, stand, 12)
+                            + chests(level, cube(held[0], 3), 12) == 1, () -> "stand: " + describe(level, stand)
+                            + "; hold: " + describe(level, cube(held[0], 3)))
+                    .act("crane back", () -> press(level, crane.button()))
+                    .await("crane back", 400, () -> step(level, crane.sequencer()) == -1).waitTicks(40);
+        });
     }
 
     private Testbed() {
+    }
+
+    /** A crane: a swivel bearing facing up, its boom row above it, driven by a Sequenced Gearshift with a button. */
+    private record Crane(BlockPos bearing, BlockPos sequencer, BlockPos button, BlockPos boom, BlockPos tip) {
+        /** A tall crane's bridge link chamber, on top of its boom. */
+        BlockPos link() {
+            return boom.east(3).above(3);
+        }
+    }
+
+    /** Where a crane built at {@code ground} with its bearing {@code height} up has its parts (boom length 6). */
+    private static Crane craneAt(BlockPos ground, int height) {
+        var bearing = ground.above(height);
+        var sequencer = ground.west().above();
+        var boom = bearing.above();
+        return new Crane(bearing, sequencer, sequencer.north(), boom, boom.east(6));
+    }
+
+    /**
+     * A tall crane (bearing 6 up): a plank boom with cable, an energy cell and a bridge ring on top, and a 3x3x3
+     * spatial pad under its tip facing down (never starts a swap).
+     */
+    private static Crane tallCrane(Ctx c, BlockPos ground, int[] program, long freq) {
+        var level = c.level();
+        var crane = crane(level, ground, 6, 6, program);
+        var boom = crane.boom();
+        for (int k = 0; k < 6; k++) {
+            level.setBlock(boom.east(k), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+        }
+        for (int k = 1; k <= 6; k++) {
+            cable(level, boom.east(k).above());
+        }
+        cable(level, crane.tip());
+        level.setBlock(boom.above(), AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
+        bridgeRing(level, crane.link());
+        var pad = c.pad(crane.tip(), Direction.DOWN, AEItems.SPATIAL_16_CELL_COMPONENT, freq);
+        pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+        redstone(pad, SendMode.NEVER, ReceiveMode.IGNORE);
+        pad.toggleShowArea();
+        glue(level, boom.north(), crane.tip().above(4).south());
+        return crane;
+    }
+
+    /** A low crane (bearing 2 up): a plank boom with a gold block on its tip; the glue reaches 2 above the tip. */
+    private static Crane lowCrane(Ctx c, BlockPos ground, int[] program) {
+        var level = c.level();
+        var crane = crane(level, ground, 2, 6, program);
+        for (int k = 0; k <= 6; k++) {
+            level.setBlock(crane.boom().east(k), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+        }
+        level.setBlock(crane.tip().above(), Blocks.GOLD_BLOCK.defaultBlockState(), 3);
+        glue(level, crane.boom(), crane.tip().above(2));
+        return crane;
+    }
+
+    /** A stand 3 up at {@code base} (on a stone-brick pillar) with a pile: stone bricks, a chest of 12 diamonds, 5 emeralds. */
+    private static void pileStand(ServerLevel level, BlockPos base) {
+        var pile = base.above(4);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                level.setBlock(pile.below().offset(dx, 0, dz), Blocks.SMOOTH_STONE.defaultBlockState(), 3);
+            }
+        }
+        for (int dy = 0; dy < 3; dy++) {
+            level.setBlock(base.above(dy), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+        }
+        level.setBlock(pile.west(), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+        level.setBlock(pile, Blocks.CHEST.defaultBlockState(), 3);
+        if (level.getBlockEntity(pile) instanceof ChestBlockEntity chest) {
+            chest.setItem(0, new ItemStack(Items.DIAMOND, 12));
+        }
+        var emerald = new ItemEntity(level, pile.getX() + 1.5, pile.getY() + 0.1, pile.getZ() + 0.5,
+                new ItemStack(Items.EMERALD, 5));
+        emerald.setDeltaMovement(0, 0, 0);
+        emerald.setUnlimitedLifetime();
+        level.addFreshEntity(emerald);
+    }
+
+    /** A lane spatial pad with a creative cell, the given send mode (a floor button if it is a pulse), area shown. */
+    private static TeleporterPadPart laneSpatial(Ctx c, BlockPos pos, ItemDefinition<?> component, long freq, SendMode send) {
+        var pad = c.pad(pos, Direction.UP, component, freq);
+        pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+        redstone(pad, send, ReceiveMode.IGNORE);
+        if (send == SendMode.PULSE) {
+            c.button(pos);
+        }
+        pad.toggleShowArea();
+        return pad;
+    }
+
+    /** Hay, stone and a lantern in the 3x3x3 cube whose bottom centre is {@code centre}. */
+    private static void laneCube(ServerLevel level, BlockPos centre) {
+        level.setBlock(centre.west(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+        level.setBlock(centre.east(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(centre.east().above(), Blocks.LANTERN.defaultBlockState(), 3);
+    }
+
+    /** A bridge ring south of the lane at x+5, cabled to it; returns its link chamber. */
+    private static BlockPos laneRing(Ctx c) {
+        cable(c.level(), c.at(5).south(1));
+        cable(c.level(), c.at(5).south(2));
+        var link = c.at(5).above(2).south(2);
+        bridgeRing(c.level(), link);
+        return link;
+    }
+
+    /** Puts one new entangled pair into two bridge link chambers (once their block entities are ready). */
+    private static void linkBridges(ServerLevel level, BlockPos a, BlockPos b) {
+        var server = level.getServer();
+        server.tell(new TickTask(server.getTickCount() + 10, () -> {
+            var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
+            QuantumBridgeBlockEntity.assignFrequency(singularity);
+            for (var link : new BlockPos[] { a, b }) {
+                if (level.getBlockEntity(link) instanceof QuantumBridgeBlockEntity core) {
+                    core.getExposedInventoryForSide(Direction.SOUTH).addItems(singularity.copy());
+                }
+            }
+        }));
+    }
+
+    private static void cable(ServerLevel level, BlockPos pos) {
+        PartHelper.setPart(level, pos, null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+    }
+
+    /** The corners of the 3x3x3 cube whose bottom centre is {@code centre}. */
+    private static BlockPos[] cube(BlockPos centre, int size) {
+        int h = size / 2;
+        return new BlockPos[] { centre.offset(-h, 0, -h), centre.offset(h, size - 1, h) };
+    }
+
+    /** Chests holding exactly {@code diamonds} diamonds in their first slot, in {@code box}. */
+    private static int chests(ServerLevel level, BlockPos[] box, int diamonds) {
+        int n = 0;
+        for (var pos : BlockPos.betweenClosed(box[0], box[1])) {
+            if (level.getBlockEntity(pos) instanceof ChestBlockEntity chest && chest.getItem(0).is(Items.DIAMOND)
+                    && chest.getItem(0).getCount() == diamonds) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** The live pad holding one end of pair {@code freq} on the given side (a ship's pad is in its plot). */
+    private static TeleporterPadPart livePad(ServerLevel level, long freq, Direction side) {
+        for (var end : SingularityRegistry.all(level.getServer())) {
+            if (end.freq() != freq) {
+                continue;
+            }
+            var pad = SingularityRegistry.livePad(end.id());
+            if (pad != null && pad.getSide() == side) {
+                return pad;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Empties a moving rig's space (air above a smooth-stone floor at {@code from}'s height), with the ships, glue,
+     * contraptions, carts, armor stands and items left in it.
+     */
+    private static void clearRegion(ServerLevel level, BlockPos from, BlockPos to) {
+        clearRegion(level, from, to, 8);
+    }
+
+    /** Clears blocks and rig entities in a region, and ships within {@code shipMargin} blocks of it. */
+    private static void clearRegion(ServerLevel level, BlockPos from, BlockPos to, int shipMargin) {
+        var region = AABB.encapsulatingFullBlocks(from.below(), to);
+        removeShips(level, region.inflate(shipMargin));
+        for (var e : level.getEntities((Entity) null, region, e -> e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
+                || e instanceof AbstractMinecart || e instanceof ArmorStand || e instanceof ItemEntity
+                || e.getType().toString().contains("super_glue"))) {
+            e.discard();
+        }
+        for (var pos : BlockPos.betweenClosed(from.below(), to)) {
+            replace(level, pos, pos.getY() < from.getY() ? Blocks.SMOOTH_STONE.defaultBlockState()
+                    : Blocks.AIR.defaultBlockState());
+        }
+    }
+
+    /**
+     * Builds a crane at {@code ground} (first air): a stone-brick tower with the bearing {@code height} up, and west
+     * of it a creative motor (8 RPM) under a Sequenced Gearshift and shafts up to a cogwheel beside the bearing. The
+     * program is degrees per step (+ forward, - back, 0 a stop that waits for the next pulse); it ends with a stop.
+     * The caller fills the boom row (from {@code boom}, {@code length} east to {@code tip}) and glues it: it becomes
+     * a ship on its first turn.
+     */
+    private static Crane crane(ServerLevel level, BlockPos ground, int height, int length, int[] program) {
+        var bearing = ground.above(height);
+        for (int dy = 0; dy < height; dy++) {
+            level.setBlock(ground.above(dy), Blocks.STONE_BRICKS.defaultBlockState(), 3);
+        }
+        level.setBlock(bearing, modBlock("simulated", "swivel_bearing", "facing", "up"), 3);
+        var column = ground.west();
+        level.setBlock(column, create("creative_motor", "facing", "up"), 3);
+        scrollValue(level, column, 8);
+        var sequencer = column.above();
+        level.setBlock(sequencer, create("sequenced_gearshift", "vertical", "true", "axis", "x"), 3);
+        var be = level.getBlockEntity(sequencer);
+        if (be != null) {
+            var list = new ListTag();
+            for (int degrees : program) {
+                var step = new CompoundTag();
+                step.putString("Type", degrees == 0 ? "AWAIT" : "TURN_ANGLE");
+                step.putString("Modifier", degrees < 0 ? "BACK" : "FORWARD");
+                step.putInt("Value", Math.abs(degrees));
+                list.add(step);
+            }
+            var end = new CompoundTag();
+            end.putString("Type", "END");
+            end.putString("Modifier", "FORWARD");
+            end.putInt("Value", 0);
+            list.add(end);
+            var tag = be.saveWithoutMetadata(level.registryAccess());
+            tag.put("Instructions", list);
+            be.loadWithComponents(tag, level.registryAccess());
+            be.setChanged();
+        }
+        var button = sequencer.north();
+        level.setBlock(button, Blocks.STONE_BUTTON.defaultBlockState().setValue(ButtonBlock.FACE, AttachFace.WALL)
+                .setValue(ButtonBlock.FACING, Direction.NORTH), 3);
+        for (int y = sequencer.getY() + 1; y < bearing.getY(); y++) {
+            level.setBlock(column.atY(y), create("shaft", "axis", "y"), 3);
+        }
+        level.setBlock(column.atY(bearing.getY()), create("cogwheel", "axis", "y"), 3);
+        var boom = bearing.above();
+        return new Crane(bearing, sequencer, button, boom, boom.east(length));
+    }
+
+    /**
+     * A mechanical bearing facing up at {@code pos} on a creative motor (2 RPM), turning a glued 3-long plank arm that
+     * starts out towards {@code arm}. It assembles on its own once it turns.
+     */
+    private static void bearing(ServerLevel level, BlockPos pos, Direction arm) {
+        level.setBlock(pos.below(), create("creative_motor", "facing", "up"), 3);
+        scrollValue(level, pos.below(), 2);
+        level.setBlock(pos, create("mechanical_bearing", "facing", "up"), 3);
+        var front = pos.above();
+        for (int k = 0; k < 3; k++) {
+            level.setBlock(front.relative(arm, k), Blocks.OAK_PLANKS.defaultBlockState(), 3);
+        }
+        glue(level, front, front.relative(arm, 2));
+    }
+
+    /** Force-loads the chunks from {@code from} to {@code to}; returns them, to release later. */
+    private static List<ChunkPos> forceLoad(ServerLevel level, BlockPos from, BlockPos to) {
+        var chunks = new ArrayList<ChunkPos>();
+        for (int cx = Math.min(from.getX(), to.getX()) >> 4; cx <= Math.max(from.getX(), to.getX()) >> 4; cx++) {
+            for (int cz = Math.min(from.getZ(), to.getZ()) >> 4; cz <= Math.max(from.getZ(), to.getZ()) >> 4; cz++) {
+                chunks.add(new ChunkPos(cx, cz));
+                level.setChunkForced(cx, cz, true);
+            }
+        }
+        return chunks;
+    }
+
+    /**
+     * Create contraptions (entities that cannot teleport, as Create tags them) whose position is in {@code box}: their
+     * bounding boxes cover their whole sweep, so they would be counted in neighbouring boxes too.
+     */
+    private static int contraptions(ServerLevel level, AABB box) {
+        return level.getEntities((Entity) null, box.inflate(8), e -> e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
+                && box.contains(e.position())).size();
+    }
+
+    /** A minecart on the cart assembler 2 above {@code pad} carrying a contraption, or null. */
+    /** What a minecart pad holds: its area's blocks and the carts near it, with their riders. */
+    private static String cartSide(ServerLevel level, BlockPos pad) {
+        var out = new StringBuilder("[" + describe(level, new BlockPos[] { pad.offset(-1, 1, -1), pad.offset(1, 3, 1) }));
+        for (var cart : level.getEntitiesOfClass(AbstractMinecart.class, new AABB(pad).inflate(3))) {
+            out.append(String.format(" cart@%.1f,%.1f,%.1f v%.2f", cart.getX() - pad.getX(), cart.getY() - pad.getY(),
+                    cart.getZ() - pad.getZ(), cart.getDeltaMovement().length()));
+            cart.getPassengers().forEach(r -> out.append(" +").append(r.getType().toShortString()));
+        }
+        return out.append(']').toString();
+    }
+
+    private static AbstractMinecart cartWithContraption(ServerLevel level, BlockPos pad) {
+        for (var cart : level.getEntitiesOfClass(AbstractMinecart.class, new AABB(pad.above(2)).inflate(0.5))) {
+            for (var rider : cart.getPassengers()) {
+                if (rider.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)) {
+                    return cart;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Presses a button (as a player would), or gives a pad's bus a one-tick pulse through the block at {@code pos}. */
+    private static void press(ServerLevel level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        if (state.getBlock() instanceof ButtonBlock button) {
+            button.press(state, level, pos, null);
+        }
+    }
+
+    /** A Sequenced Gearshift's current step (-1: idle). */
+    private static int step(ServerLevel level, BlockPos sequencer) {
+        var be = level.getBlockEntity(sequencer);
+        return be == null ? -2 : be.saveWithoutMetadata(level.registryAccess()).getInt("InstructionIndex");
+    }
+
+    /** Whether the pad at {@code pos} is linked and off cooldown, so a press sends. */
+    private static boolean ready(ServerLevel level, BlockPos pos) {
+        return PartHelper.getPart(level, pos, Direction.UP) instanceof TeleporterPadPart pad
+                && pad.getStatus() == PadStatus.LINKED && pad.getCooldown() == 0;
+    }
+
+    private static PadStatus status(ServerLevel level, BlockPos pos) {
+        var part = PartHelper.getPart(level, pos, Direction.UP);
+        return part instanceof TeleporterPadPart pad ? pad.getStatus() : null;
+    }
+
+    /** Lane cargo and low-boom cargo blocks in the world east of ship_to_ship's lane (where the cranes swing). */
+    private static int floating(ServerLevel level, Ctx c) {
+        var box = new BlockPos[] { c.at(12).offset(0, 1, -8), c.at(42).offset(0, 12, 8) };
+        int n = 0;
+        for (var block : new Block[] { Blocks.GOLD_BLOCK, Blocks.LAPIS_BLOCK, Blocks.HAY_BLOCK, Blocks.LANTERN }) {
+            n += count(level, box, block);
+        }
+        return n;
+    }
+
+    private static String floatingWhere(ServerLevel level, Ctx c) {
+        var out = new StringBuilder();
+        for (var pos : BlockPos.betweenClosed(c.at(12).offset(0, 1, -8), c.at(42).offset(0, 12, 8))) {
+            var state = level.getBlockState(pos);
+            if (state.is(Blocks.GOLD_BLOCK) || state.is(Blocks.LAPIS_BLOCK) || state.is(Blocks.HAY_BLOCK)
+                    || state.is(Blocks.LANTERN)) {
+                out.append(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath()).append('@')
+                        .append(pos.subtract(c.start()).toShortString()).append(' ');
+            }
+        }
+        return out.toString().trim();
+    }
+
+    private static int count(ServerLevel level, BlockPos[] box, Block block) {
+        int n = 0;
+        for (var pos : BlockPos.betweenClosed(box[0], box[1])) {
+            n += level.getBlockState(pos).is(block) ? 1 : 0;
+        }
+        return n;
+    }
+
+    private static String describe(ServerLevel level, BlockPos[] box) {
+        var out = new StringBuilder();
+        for (var pos : BlockPos.betweenClosed(box[0], box[1])) {
+            var state = level.getBlockState(pos);
+            if (!state.isAir()) {
+                out.append(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath()).append(' ');
+            }
+        }
+        return out.toString().trim();
     }
 
     /** A Create block with the given properties (name, value, ...); air if Create is missing. */
@@ -519,7 +1234,8 @@ public final class Testbed {
         try {
             var type = Class.forName("com.simibubi.create.content.contraptions.glue.SuperGlueEntity");
             var box = AABB.encapsulatingFullBlocks(from, to);
-            for (var old : level.getEntitiesOfClass(Entity.class, box.inflate(8), type::isInstance)) {
+            // Only glue over this same box: a wider sweep would remove a neighbouring rig part's glue.
+            for (var old : level.getEntitiesOfClass(Entity.class, box.deflate(0.25), type::isInstance)) {
                 old.discard();
             }
             level.addFreshEntity((Entity) type.getConstructor(Level.class, AABB.class).newInstance(level, box));
@@ -591,12 +1307,21 @@ public final class Testbed {
     }
 
     private static void rig(String name, int version, String[] sign, Consumer<Ctx> build) {
-        RIGS.add(new Rig(name, version, sign, build, null));
+        RIGS.add(new Rig(name, version, sign, build, null, null, null));
     }
 
     /** A rig built only while {@code modId} is loaded (it is built later, once it is). */
     private static void rig(String name, int version, String[] sign, String modId, Consumer<Ctx> build) {
-        RIGS.add(new Rig(name, version, sign, build, modId));
+        RIGS.add(new Rig(name, version, sign, build, modId, null, null));
+    }
+
+    /**
+     * A moving rig: {@code cycle} adds one loop of its script to a run (it must leave the rig ready for the next loop).
+     * The Loop lever by its signs plays the cycle over and over; the Reset button rebuilds it.
+     */
+    private static void motionRig(String name, int version, String modId, String[] sign, String[] expect,
+            Consumer<Ctx> build, BiConsumer<Ctx, RigRun> cycle) {
+        RIGS.add(new Rig(name, version, sign, build, modId, cycle, expect));
     }
 
     /** Adds a Redstone Card and cycles to the given modes. */
@@ -616,6 +1341,7 @@ public final class Testbed {
         }
         NeoForge.EVENT_BUS.addListener(Testbed::onServerStarted);
         NeoForge.EVENT_BUS.addListener(Testbed::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(Testbed::onServerTick);
     }
 
     private static void onServerStarted(ServerStartedEvent event) {
@@ -626,6 +1352,17 @@ public final class Testbed {
         int built = build(server.overworld(), null, false);
         if (built > 0) {
             MCSingularity.LOGGER.info("Testbed: built {} rig(s) at {} {}", built, ORIGIN_X, ORIGIN_Z);
+        }
+        clearOldMovingRigs(server.overworld());
+        var auto = System.getProperty("mcsingularity.testbedRun", "");
+        if (!auto.isBlank()) {
+            // Once the world has settled and the player is in.
+            new RigRun("auto").waitTicks(100).act(auto, () -> {
+                for (var name : auto.split(",")) {
+                    var parts = name.trim().split("\\*");
+                    run(server, parts[0], parts.length > 1 ? Integer.parseInt(parts[1]) : 1);
+                }
+            }).start(server);
         }
     }
 
@@ -639,6 +1376,14 @@ public final class Testbed {
                     player.teleportTo(level, ORIGIN_X - 3 + 0.5, y, ORIGIN_Z - 2 + 0.5, -90, 0);
                     return 1;
                 }))
+                .then(Commands.literal("run")
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .suggests((ctx, b) -> {
+                                    RIGS.forEach(r -> b.suggest(r.name()));
+                                    return b.buildFuture();
+                                })
+                                .executes(ctx -> run(ctx.getSource().getServer(),
+                                        StringArgumentType.getString(ctx, "name"), 1))))
                 .then(Commands.literal("rebuild")
                         .executes(ctx -> rebuild(ctx.getSource(), null))
                         .then(Commands.argument("name", StringArgumentType.word())
@@ -649,6 +1394,37 @@ public final class Testbed {
                                 .executes(ctx -> rebuild(ctx.getSource(), StringArgumentType.getString(ctx, "name")))))));
     }
 
+    /**
+     * Rebuilds a moving rig and plays one loop of it, reporting every check (see {@link RigRun}); any other rig is only
+     * rebuilt. The dev client does this on its own with {@code -PtestbedRun=name[*cycles][,name...]}.
+     */
+    private static int run(MinecraftServer server, String name, int cycles) {
+        int index = -1;
+        for (int i = 0; i < RIGS.size(); i++) {
+            if (RIGS.get(i).name().equals(name)) {
+                index = i;
+            }
+        }
+        var level = server.overworld();
+        if (index < 0 || build(level, name, true) == 0) {
+            server.getPlayerList().broadcastSystemMessage(Component.literal("No rig " + name + " here (moving rigs live in the \"" + MOVING_WORLD
+                    + "\" world, the rest elsewhere; or its mod is missing)"),
+                    false);
+            return 0;
+        }
+        var rig = RIGS.get(index);
+        if (rig.cycle() == null) {
+            return 1;
+        }
+        // Once the rebuilt rig has settled: one loop, every check reported.
+        var run = new RigRun(name).loud().waitTicks(60);
+        for (int k = 0; k < cycles; k++) {
+            rig.cycle().accept(new Ctx(level, start(level, index), FREQ_BASE + index, null), run);
+        }
+        LOOPS.put(name, run.start(server));
+        return 1;
+    }
+
     private static int rebuild(CommandSourceStack source, String name) {
         int built = build(source.getServer().overworld(), name, true);
         source.sendSuccess(() -> Component.literal("Rebuilt " + built + " rig(s)"), false);
@@ -656,7 +1432,41 @@ public final class Testbed {
     }
 
     /** Builds rigs that are new or out of date ({@code force}: all, or just {@code only}). */
+    /**
+     * Once per world: moving rigs used to be built past the stationary ones in every world; outside the
+     * {@link #MOVING_WORLD} world, clears what they left (blocks, ships, contraptions, carts, stands) once its chunks
+     * have loaded.
+     */
+    private static void clearOldMovingRigs(ServerLevel level) {
+        var data = data(level);
+        if (movingWorld(level) || data.tag.getBoolean("@movingCleared")) {
+            return;
+        }
+        int stationary = (int) RIGS.stream().filter(r -> !r.moving()).count();
+        int y = groundY(level);
+        int z = ORIGIN_Z + stationary * LANE; // where the first moving rig started
+        // Up to 16 lane slots of moving rigs; cranes reached 6 blocks north of their lane, east of the last rig's.
+        var from = new BlockPos(ORIGIN_X - 4, y, z - 2);
+        var to = new BlockPos(ORIGIN_X + 44, y + 14, z + 16 * LANE + 8);
+        var northFrom = new BlockPos(ORIGIN_X + 12, y, z - 6);
+        var northTo = new BlockPos(ORIGIN_X + 44, y + 14, z - 3);
+        var chunks = forceLoad(level, northFrom.offset(-16, 0, -8), to.offset(8, 0, 8));
+        new RigRun("cleanup").waitTicks(60).act("clear the old moving rigs", () -> {
+            // No ship margin: swivel_ship's platform turns just north of here.
+            clearRegion(level, from, to, 0);
+            clearRegion(level, northFrom, northTo, 0);
+            chunks.forEach(c -> level.setChunkForced(c.x, c.z, false));
+            data.tag.putBoolean("@movingCleared", true);
+            data.setDirty();
+            MCSingularity.LOGGER.info("Testbed: cleared the old moving rigs from {} to {}", from, to);
+        }).start(level.getServer());
+    }
+
     private static int build(ServerLevel level, String only, boolean force) {
+        return build(level, only, force, null);
+    }
+
+    private static int build(ServerLevel level, String only, boolean force, RigRun run) {
         var data = data(level);
         int y = groundY(level);
         int built = 0;
@@ -665,25 +1475,108 @@ public final class Testbed {
             if (only != null && !only.equals(rig.name())) {
                 continue;
             }
+            var loop = LOOPS.remove(rig.name());
+            if (loop != null) {
+                loop.cancel();
+            }
             if (rig.needsMod() != null && !ModList.get().isLoaded(rig.needsMod())) {
                 continue;
             }
             if (!force && data.tag.getInt(rig.name()) >= rig.version()) {
                 continue;
             }
-            var start = new BlockPos(ORIGIN_X, y, ORIGIN_Z + i * LANE);
+            if (rig.moving() != movingWorld(level)) {
+                continue;
+            }
+            var start = start(level, i);
             clear(level, start);
             level.setBlock(start, AEBlocks.CREATIVE_ENERGY_CELL.block().defaultBlockState(), 3);
             for (int dx = 1; dx < LENGTH; dx++) {
                 PartHelper.setPart(level, start.east(dx), null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
             }
             sign(level, start.west(1).north(1), rig.sign());
-            rig.build().accept(new Ctx(level, start, FREQ_BASE + i));
+            if (rig.cycle() != null) {
+                level.setBlock(start.west(1), Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR), 3);
+                level.setBlock(start.west(1).south(1), Blocks.STONE_BUTTON.defaultBlockState()
+                        .setValue(ButtonBlock.FACE, AttachFace.FLOOR), 3);
+                sign(level, start.west(1).south(2), rig.expect());
+            }
+            rig.build().accept(new Ctx(level, start, FREQ_BASE + i, run));
             data.tag.putInt(rig.name(), rig.version());
             data.setDirty();
             built++;
         }
         return built;
+    }
+
+    /**
+     * Where rig {@code index}'s lane starts: a lane every {@link #LANE} blocks for the stationary rigs, every
+     * {@link #SPACING} blocks for the moving ones (in their own world).
+     */
+    private static BlockPos start(ServerLevel level, int index) {
+        var rig = RIGS.get(index);
+        int slot = 0;
+        for (int i = 0; i < index; i++) {
+            slot += RIGS.get(i).moving() == rig.moving() ? 1 : 0;
+        }
+        return new BlockPos(ORIGIN_X, groundY(level), ORIGIN_Z + slot * (rig.moving() ? SPACING : LANE));
+    }
+
+    /** Whether this is the moving rigs' world (by its save folder's name). */
+    private static boolean movingWorld(ServerLevel level) {
+        var folder = level.getServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName();
+        return folder != null && MOVING_WORLD.equals(folder.toString());
+    }
+
+    /** Running loops of moving rigs, and whether each rig's Reset button was down last tick. */
+    private static final java.util.Map<String, RigRun> LOOPS = new java.util.HashMap<>();
+    private static final java.util.Set<String> PRESSED = new java.util.HashSet<>();
+
+    /** Plays a moving rig's cycle again while its Loop lever is on; rebuilds it when its Reset button is pressed. */
+    private static void onServerTick(ServerTickEvent.Post event) {
+        var server = event.getServer();
+        if (server instanceof GameTestServer) {
+            return;
+        }
+        var level = server.overworld();
+        if (!movingWorld(level)) {
+            return;
+        }
+        var data = data(level);
+        for (int i = 0; i < RIGS.size(); i++) {
+            var rig = RIGS.get(i);
+            if (rig.cycle() == null || data.tag.getInt(rig.name()) < 1
+                    || rig.needsMod() != null && !ModList.get().isLoaded(rig.needsMod())) {
+                continue;
+            }
+            var start = start(level, i);
+            var lever = start.west(1);
+            var reset = start.west(1).south(1);
+            if (!level.isLoaded(lever)) {
+                continue;
+            }
+            var buttonState = level.getBlockState(reset);
+            boolean pressed = buttonState.hasProperty(BlockStateProperties.POWERED)
+                    && buttonState.getValue(BlockStateProperties.POWERED);
+            if (pressed && PRESSED.add(rig.name())) {
+                build(level, rig.name(), true);
+                server.getPlayerList().broadcastSystemMessage(Component.literal("[" + rig.name() + "] reset"), false);
+                continue;
+            } else if (!pressed) {
+                PRESSED.remove(rig.name());
+            }
+            var leverState = level.getBlockState(lever);
+            boolean on = leverState.hasProperty(BlockStateProperties.POWERED) && leverState.getValue(BlockStateProperties.POWERED);
+            var loop = LOOPS.get(rig.name());
+            var centre = Vec3.atCenterOf(start.east(16));
+            boolean near = level.players().stream().anyMatch(p -> p.position().closerThan(centre, NEAR));
+            // A cycle that has started finishes; a new one only starts with someone near (so its chunks are loaded).
+            if (on && near && (loop == null || loop.isDone())) {
+                var run = new RigRun(rig.name());
+                rig.cycle().accept(new Ctx(level, start, FREQ_BASE + i, null), run);
+                LOOPS.put(rig.name(), run.start(server));
+            }
+        }
     }
 
     private static Built data(ServerLevel level) {

@@ -321,11 +321,11 @@ public final class TeleporterPadTests {
     }
 
     /**
-     * Pulse mode: the signal turning on arms the pad; it fires once as soon as it can (even if the
-     * pulse came during its cooldown), then not again until the signal goes off and on.
+     * Pulse mode: the signal turning on arms the pad; it fires once, then not again until the signal
+     * goes off and on. A pulse during the cooldown is dropped: it never fires.
      */
     @GameTest(template = EMPTY, timeoutTicks = 300)
-    public static void pulseFiresOncePerSignal(GameTestHelper helper) {
+    public static void pulseFiresOncePerSignalAndDropsDuringCooldown(GameTestHelper helper) {
         buildNetwork(helper);
         var sender = placePad(helper, 2, 63L, AEItems.CELL_COMPONENT_1K);
         sender.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
@@ -349,10 +349,15 @@ public final class TeleporterPadTests {
         helper.runAfterDelay(30, () -> helper.setBlock(signal, Blocks.REDSTONE_BLOCK));
         helper.runAfterDelay(35, () -> helper.assertEntityPresent(EntityType.COW, new BlockPos(2, 2, 2)));
         helper.runAfterDelay(80, () -> {
-            helper.assertEntityPresent(EntityType.COW, new BlockPos(8, 2, 2)); // fired when the cooldown ended
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(2, 2, 2)); // that pulse was dropped
+            helper.setBlock(signal, Blocks.AIR); // off and on again after the cooldown
+        });
+        helper.runAfterDelay(85, () -> helper.setBlock(signal, Blocks.REDSTONE_BLOCK));
+        helper.runAfterDelay(90, () -> {
+            helper.assertEntityPresent(EntityType.COW, new BlockPos(8, 2, 2)); // fired
             helper.spawnWithNoFreeWill(EntityType.SHEEP, new BlockPos(2, 2, 2));
         });
-        helper.runAfterDelay(160, () -> {
+        helper.runAfterDelay(170, () -> {
             helper.assertEntityPresent(EntityType.SHEEP, new BlockPos(2, 2, 2)); // signal still on: no second fire
             helper.succeed();
         });

@@ -1,6 +1,8 @@
 package io.github.myrddraall.mcsingularity.transfer;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
@@ -18,6 +20,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.common.Tags;
 
 /**
  * Swaps two cubes of the same size: blocks with their exact state, block entities with their data, and the entities
@@ -48,39 +52,77 @@ public final class SpatialSwap {
     private record Pair(BlockPos a, Captured fromA, BlockPos b, Captured fromB) {
     }
 
+    /** A block position in one level. */
+    public record Slot(ServerLevel level, BlockPos pos) {
+    }
+
+    /**
+     * Where a cell of a pad's cube finds its block: a block position in the pad's level, in whichever grid holds it
+     * (the pad's own, the world's, or another ship's). See {@code ShipReach}.
+     */
+    @FunctionalInterface
+    public interface Cells {
+        BlockPos slot(BlockPos cell);
+    }
+
+    /** Every cell is its own block: the pad's own grid only. */
+    public static final Cells OWN_GRID = cell -> cell;
+
     /** Whether two same-level cubes overlap, so they cannot be swapped. */
     public static boolean overlaps(BlockPos minA, BlockPos minB, int size) {
         return Math.abs(minA.getX() - minB.getX()) < size && Math.abs(minA.getY() - minB.getY()) < size
                 && Math.abs(minA.getZ() - minB.getZ()) < size;
     }
 
+    /** Swaps two cubes, each in its own pad's grid only. */
+    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, ServerLevel levelB,
+            BlockPos minB, PadSpace spaceB, int size) {
+        return swap(levelA, minA, spaceA, OWN_GRID, levelB, minB, spaceB, OWN_GRID, size, List.of());
+    }
+
     /**
-     * Swaps the cube of side {@code size} at {@code minA} in level A with the one at {@code minB} in level B.
+     * Swaps the cube of side {@code size} at {@code minA} in level A with the one at {@code minB} in level B. Each
+     * cell finds its block through its side's {@code Cells}, so a pad on a ship reaches the world or another ship.
+     * Each block is taken at most once: a cell whose block another cell (on either side) already took stays, and so
+     * does its partner cell. Blocks in {@code keep} (the two pads) never move.
      *
      * @return the entities that arrived on either side, with their passengers
      */
-    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, ServerLevel levelB,
-            BlockPos minB, PadSpace spaceB, int size) {
+    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, Cells cellsA,
+            ServerLevel levelB, BlockPos minB, PadSpace spaceB, Cells cellsB, int size, Collection<Slot> keep) {
         var boxA = box(minA, size);
         var boxB = box(minB, size);
         var entitiesA = EntityTransfer.scan(levelA, boxA, spaceA);
         var entitiesB = EntityTransfer.scan(levelB, boxB, spaceB);
+        var taken = new HashSet<Slot>(keep);
 
-        var pairs = new ArrayList<Pair>();
+        var cells = new ArrayList<Slot[]>();
         for (int dx = 0; dx < size; dx++) {
             for (int dy = 0; dy < size; dy++) {
                 for (int dz = 0; dz < size; dz++) {
-                    var a = minA.offset(dx, dy, dz);
-                    var b = minB.offset(dx, dy, dz);
-                    if (!movable(levelA, a) || !movable(levelB, b)) {
-                        continue; // both stay
-                    }
-                    var fromA = capture(levelA, a);
-                    var fromB = capture(levelB, b);
-                    if (!fromA.isAir() || !fromB.isAir()) {
-                        pairs.add(new Pair(a, fromA, b, fromB));
-                    }
+                    cells.add(new Slot[] { new Slot(levelA, cellsA.slot(minA.offset(dx, dy, dz))),
+                            new Slot(levelB, cellsB.slot(minB.offset(dx, dy, dz))) });
                 }
+            }
+        }
+        taken.addAll(controllers(cells));
+
+        var pairs = new ArrayList<Pair>();
+        for (var cell : cells) {
+            var slotA = cell[0];
+            var slotB = cell[1];
+            var a = slotA.pos();
+            var b = slotB.pos();
+            if (slotA.equals(slotB) || taken.contains(slotA) || taken.contains(slotB)
+                    || !movable(levelA, a) || !movable(levelB, b)) {
+                continue; // both stay
+            }
+            var fromA = capture(levelA, a);
+            var fromB = capture(levelB, b);
+            if (!fromA.isAir() || !fromB.isAir()) {
+                taken.add(slotA);
+                taken.add(slotB);
+                pairs.add(new Pair(a, fromA, b, fromB));
             }
         }
 
@@ -116,6 +158,56 @@ public final class SpatialSwap {
             return false;
         }
         return true;
+    }
+
+    /** How far from the slots to look for contraptions whose controller might be among them. */
+    private static final double CONTRAPTION_SEARCH = 48;
+
+    /**
+     * The controllers (piston, bearing, pulley...) of assembled Create contraptions near the slots. Moving one away
+     * from its contraption makes the contraption delete itself with all its blocks, so they stay. Contraptions are
+     * entities that cannot teleport ({@code c:teleporting_not_supported}); a controlled one keeps its controller's
+     * position in a {@code controllerPos} field, read by reflection (Create is optional).
+     */
+    private static List<Slot> controllers(List<Slot[]> cells) {
+        var out = new ArrayList<Slot>();
+        // One box per level and 1024-block region: a ship's plot is millions of blocks from the world it flies in.
+        record Region(ServerLevel level, int x, int z) {
+        }
+        var bounds = new java.util.HashMap<Region, AABB>();
+        for (var cell : cells) {
+            for (var slot : cell) {
+                var pos = slot.pos();
+                bounds.merge(new Region(slot.level(), pos.getX() >> 10, pos.getZ() >> 10), new AABB(pos), AABB::minmax);
+            }
+        }
+        for (var entry : bounds.entrySet()) {
+            var level = entry.getKey().level();
+            for (var e : level.getEntities((Entity) null, entry.getValue().inflate(CONTRAPTION_SEARCH),
+                    e -> e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED))) {
+                var pos = controllerPos(e);
+                if (pos != null) {
+                    out.add(new Slot(level, pos));
+                }
+            }
+        }
+        return out;
+    }
+
+    @Nullable
+    private static BlockPos controllerPos(Entity e) {
+        for (Class<?> c = e.getClass(); c != null && c != Entity.class; c = c.getSuperclass()) {
+            try {
+                var field = c.getDeclaredField("controllerPos");
+                field.setAccessible(true);
+                return field.get(e) instanceof BlockPos pos ? pos : null;
+            } catch (NoSuchFieldException ignored) {
+                // not declared here
+            } catch (ReflectiveOperationException | RuntimeException ex) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static Captured capture(ServerLevel level, BlockPos pos) {
