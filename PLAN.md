@@ -397,12 +397,12 @@ Phase 7 status (branch `feature/phase-7-reach`):
 
 What happens when the two pads of a pair hold different components (decided 2026-12-11):
 - Entity pads of different sizes: arrivals land in the receiver's own area, positions scaled to fit (was: a cube the sender's size in front of the receiver, outside its outline).
-- Spatial pads of different sizes: they swap the smaller pad's cube (as before). The bigger pad's outline shows the cube that swaps in solid blue and the rest of its area dashed orange.
+- Spatial pads of different sizes: they swap the smaller pad's cube (as before). The bigger pad's outline shows the cube that swaps in solid blue and the rest of its area in half-transparent orange.
 - A spatial pad with an entity or receive-only partner works as an entity pad of its range (as before).
 
 Phase 8 status (branch `feature/mixed-components`):
 - [x] Arrivals in the receiver's own area; GameTest `arrivalsLandInTheReceiversArea` (48 GameTests)
-- [x] Outline: blue for the cube that moves, dashed orange for the unused rest; synced as the pad's active range
+- [x] Outline: blue for the cube that moves, half-transparent orange for the unused rest; synced as the pad's active range
 - [x] Testbed rigs `spatial_sizes` (3x3x3 with 1x1x1, button) and `entity_sizes` (4k with 1k), outlines on
 - [ ] Hand tested in the dev client
 

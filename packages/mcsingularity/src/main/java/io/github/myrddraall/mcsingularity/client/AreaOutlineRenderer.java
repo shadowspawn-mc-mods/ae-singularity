@@ -15,12 +15,10 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 /**
  * Draws the outline of each pad area that is switched on; on a ship it moves and turns with the ship. Blue: the cube
  * that moves. When only part of the area swaps (a spatial pad paired with a smaller one), the whole area is drawn
- * dashed in orange around the blue cube.
+ * in half-transparent orange around the blue cube.
  */
 public final class AreaOutlineRenderer {
-    private static final int BLUE = 0xFF73D9FF, ORANGE = 0xFFFF9A1F;
-    /** Dash and gap length, in blocks. */
-    private static final double DASH = 0.25;
+    private static final int BLUE = 0xFF73D9FF, ORANGE = 0x80FF9A1F;
     /** Corner index pairs of a box's 12 edges; bit 0 = x, bit 1 = y, bit 2 = z. */
     private static final int[][] EDGES = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7},
             {0, 4}, {1, 5}, {2, 6}, {3, 7}};
@@ -56,17 +54,17 @@ public final class AreaOutlineRenderer {
             var shipPose = ship == null ? null : ship.renderPose(partialTick);
             var active = part.getClientActive();
             if (active == null) {
-                box(lines, pose, box, shipPose, cam, BLUE, false);
+                box(lines, pose, box, shipPose, cam, BLUE);
             } else {
-                box(lines, pose, active, shipPose, cam, BLUE, false);
-                box(lines, pose, box, shipPose, cam, ORANGE, true);
+                box(lines, pose, active, shipPose, cam, BLUE);
+                box(lines, pose, box, shipPose, cam, ORANGE);
             }
         }
         buffers.endBatch(RenderType.lines());
     }
 
     private static void box(VertexConsumer lines, PoseStack.Pose pose, Box box, @Nullable Pose3dc shipPose, Vec3 cam,
-            int color, boolean dashed) {
+            int color) {
         var corners = new Vec3[8];
         for (int i = 0; i < 8; i++) {
             var c = new Vec3((i & 1) == 0 ? box.minX() : box.maxX(), (i & 2) == 0 ? box.minY() : box.maxY(),
@@ -74,18 +72,7 @@ public final class AreaOutlineRenderer {
             corners[i] = (shipPose == null ? c : shipPose.transformPosition(c)).subtract(cam);
         }
         for (var e : EDGES) {
-            var a = corners[e[0]];
-            var b = corners[e[1]];
-            if (!dashed) {
-                line(lines, pose, a, b, color);
-                continue;
-            }
-            double length = a.distanceTo(b);
-            int dashes = Math.max(1, (int) Math.round(length / (2 * DASH)));
-            double step = 1.0 / dashes;
-            for (int d = 0; d < dashes; d++) {
-                line(lines, pose, a.lerp(b, d * step), a.lerp(b, (d + 0.5) * step), color);
-            }
+            line(lines, pose, corners[e[0]], corners[e[1]], color);
         }
     }
 

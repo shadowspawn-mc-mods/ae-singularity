@@ -514,7 +514,7 @@ public final class Testbed {
             }
         });
         // Spatial pads of different sizes: pad A (3x3x3) and pad B (1x1x1) swap B's size. A's outline shows the
-        // 1x1x1 that swaps in blue and the rest of its area dashed orange. The stone swaps with B's hay; the glass in
+        // 1x1x1 that swaps in blue and the rest of its area in half-transparent orange. The stone swaps with B's hay; the glass in
         // A's corners stays.
         rig("spatial_sizes", 1, new String[] { "Spatial sizes:", "button swaps the", "smaller (blue)", "cube only" }, c -> {
             var level = c.level();
