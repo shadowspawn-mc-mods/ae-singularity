@@ -133,6 +133,8 @@ public final class SpatialTests {
                     helper.assertBlockNotPresent(Blocks.STONE, ABOVE_A);
                     helper.assertBlockPresent(Blocks.GLASS, new BlockPos(1, 2, 1));
                     helper.assertTrue(a.getCooldown() > 0, "pad A has no cooldown");
+                    // The outline shows the 1x1x1 that swaps inside A's 3x3x3.
+                    helper.assertTrue(a.getActiveRange() == 1, "active range " + a.getActiveRange());
                 })
                 .thenSucceed();
     }

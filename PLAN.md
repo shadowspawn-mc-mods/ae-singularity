@@ -34,7 +34,7 @@ Behaviour to keep:
   - 1k–256k cell component: entity send/receive, range 1/3/5/7/9 (1k gives 1)
   - spatial components: spatial mode, range 1/3/5
 - **Area of effect.** A cube of side `range`, centred `range/2` blocks out from the pad face.
-- **Position mapping.** An entity's position is mapped proportionally from the source box to the destination box.
+- **Position mapping.** An entity's position is mapped proportionally from the source box to the destination box: the sender's own area to the receiver's own area, so arrivals from a bigger pad are squeezed in and from a smaller one spread out. A receive-only pad has no area, so its arrivals land in a cube the sender's size.
 - **Link modes:**
   - `ENTITY_ONEWAY_TO_A` / `TO_B`
   - `ENTITY_TWOWAY` (swap)
@@ -391,6 +391,19 @@ Phase 7 status (branch `feature/phase-7-reach`):
   - `arm_field`: an armor stand goes between entity pads while a bearing arm turning through the area stays.
   - `minecart`: a chest rides a minecart contraption between two pads; cart assemblers mount it and put it down.
   - All seven pass their scripted cycle.
+- [x] Hand tested in the dev client
+
+**Phase 8: Mixed components**
+
+What happens when the two pads of a pair hold different components (decided 2026-12-11):
+- Entity pads of different sizes: arrivals land in the receiver's own area, positions scaled to fit (was: a cube the sender's size in front of the receiver, outside its outline).
+- Spatial pads of different sizes: they swap the smaller pad's cube (as before). The bigger pad's outline shows the cube that swaps in solid blue and the rest of its area in half-transparent orange.
+- A spatial pad with an entity or receive-only partner works as an entity pad of its range (as before).
+
+Phase 8 status (branch `feature/mixed-components`):
+- [x] Arrivals in the receiver's own area; GameTest `arrivalsLandInTheReceiversArea` (48 GameTests)
+- [x] Outline: blue for the cube that moves, half-transparent orange for the unused rest; synced as the pad's active range
+- [x] Testbed rigs `spatial_sizes` (3x3x3 with 1x1x1, button) and `entity_sizes` (4k with 1k), outlines on
 - [ ] Hand tested in the dev client
 
 ## Decisions

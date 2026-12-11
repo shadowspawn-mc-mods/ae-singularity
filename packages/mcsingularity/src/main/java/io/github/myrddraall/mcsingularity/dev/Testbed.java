@@ -513,6 +513,31 @@ public final class Testbed {
                 }
             }
         });
+        // Spatial pads of different sizes: pad A (3x3x3) and pad B (1x1x1) swap B's size. A's outline shows the
+        // 1x1x1 that swaps in blue and the rest of its area in half-transparent orange. The stone swaps with B's hay; the glass in
+        // A's corners stays.
+        rig("spatial_sizes", 1, new String[] { "Spatial sizes:", "button swaps the", "smaller (blue)", "cube only" }, c -> {
+            var level = c.level();
+            var a = c.pad(c.padA(), AEItems.SPATIAL_16_CELL_COMPONENT);
+            var b = c.pad(c.padB(), AEItems.SPATIAL_2_CELL_COMPONENT);
+            for (var pad : new TeleporterPadPart[] { a, b }) {
+                pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+                pad.toggleShowArea();
+            }
+            redstone(a, SendMode.PULSE, ReceiveMode.IGNORE);
+            redstone(b, SendMode.NEVER, ReceiveMode.IGNORE);
+            c.button(c.padA());
+            level.setBlock(c.padA().above(), Blocks.STONE.defaultBlockState(), 3);
+            level.setBlock(c.padA().above().west().north(), Blocks.GLASS.defaultBlockState(), 3);
+            level.setBlock(c.padA().above().east().south(), Blocks.GLASS.defaultBlockState(), 3);
+            level.setBlock(c.padB().above(), Blocks.HAY_BLOCK.defaultBlockState(), 3);
+        });
+        // Entity pads of different sizes: whatever steps into pad A's 3x3x3 lands on pad B's 1x1x1, and back onto
+        // A's, positions scaled to fit.
+        rig("entity_sizes", 1, new String[] { "Entity sizes:", "step anywhere in", "A's 3x3x3: land", "on B's 1x1x1" }, c -> {
+            c.pad(c.padA(), AEItems.CELL_COMPONENT_4K).toggleShowArea();
+            c.pad(c.padB(), AEItems.CELL_COMPONENT_1K).toggleShowArea();
+        });
         // Moving rigs (Phase 7). Each shows one case. A lever by the signs loops it; the button resets (rebuilds) it.
         // The second sign says what should happen. Cranes are Aeronautics booms on Simulated swivel bearings facing up,
         // turned by Create Sequenced Gearshifts; a boom becomes a ship on its first turn.

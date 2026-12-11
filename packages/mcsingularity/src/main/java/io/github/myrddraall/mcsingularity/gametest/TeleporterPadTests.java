@@ -69,6 +69,24 @@ public final class TeleporterPadTests {
         });
     }
 
+    /**
+     * Pads of different sizes: arrivals land in the receiver's own area, their positions scaled to fit. A pig in a
+     * corner of a 4k pad's 3x3x3 lands in the 1k pad's 1x1x1, not a block off to the side.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void arrivalsLandInTheReceiversArea(GameTestHelper helper) {
+        buildNetwork(helper);
+        var big = placePad(helper, 2, 19L, AEItems.CELL_COMPONENT_4K);
+        placePad(helper, 8, 19L, AEItems.CELL_COMPONENT_1K);
+        helper.setBlock(new BlockPos(1, 1, 1), Blocks.STONE); // so the pig stays in the corner
+        var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
+        helper.succeedWhen(() -> {
+            var at = helper.relativeVec(pig.position());
+            helper.assertTrue(BlockPos.containing(at).equals(new BlockPos(8, 2, 2)), "pig at " + at);
+            helper.assertTrue(big.getActiveRange() == 3, "a spatial-only rule shrank an entity pad");
+        });
+    }
+
     /** Teleported mobs get sickness and stay where they landed while it lasts (default 100 ticks). */
     @GameTest(template = EMPTY, timeoutTicks = 200)
     public static void sicknessBlocksReteleport(GameTestHelper helper) {
