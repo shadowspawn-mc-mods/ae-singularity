@@ -36,3 +36,7 @@ Releases follow the git-flow model:
 - Every push refreshes a draft PR from `<branch>` into `release/<branch>`.
 - Merging that PR builds the jar and publishes a GitHub Release with it attached.
 - Branches whose name contains `/` (for example `feature/x`) only ever publish pre-releases.
+
+## Credits
+
+The Entity Component textures (`packages/mcsingularity/src/main/resources/assets/mcsingularity/textures/item/entity_cell_component_*.png`) are recoloured from [Applied Energistics 2](https://github.com/AppliedEnergistics/Applied-Energistics-2)'s storage cell component textures, © 2020 [Ridanisaurus Rid](https://github.com/Ridanisaurus/), © 2013–2020 AlgorithmX2 et al. Both the originals and these modified versions are licensed under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/).
