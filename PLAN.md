@@ -391,7 +391,7 @@ Phase 7 status (branch `feature/phase-7-reach`):
   - `arm_field`: an armor stand goes between entity pads while a bearing arm turning through the area stays.
   - `minecart`: a chest rides a minecart contraption between two pads; cart assemblers mount it and put it down.
   - All seven pass their scripted cycle.
-- [ ] Hand tested in the dev client
+- [x] Hand tested in the dev client
 
 ## Decisions
 
