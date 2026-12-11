@@ -423,7 +423,7 @@ Phase 9 status (branch `feature/entity-components`):
 - [x] Items, recipes (datagen), item models, textures, creative tab, tooltips, lang and JEI page
 - [x] GameTests: a storage-component pad sends a diamond and leaves a pig; the five recipes (50 GameTests). Tests and testbed rigs that move mobs and players use entity components now (every such rig bumped).
 - [x] Testbed rig `items_only`: AE2 1k pad sends items only, entity pad sends everything back
-- [ ] Hand tested in the dev client
+- [x] Hand tested in the dev client
 
 ## Decisions
 
