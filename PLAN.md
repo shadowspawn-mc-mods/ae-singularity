@@ -79,26 +79,32 @@ Problems in the old code to avoid:
 ## Architecture
 
 ```
-io.github.myrddraall.mcsingularity
-├── core/                  # no MC-loader/AE2 imports
-│   ├── Frequency          # entangled singularity freq (long), the link key
-│   ├── Pose               # world-space origin (Vec3d) + dimension key string; no rotation
-│   ├── PadArea            # local-space box from range + face; contains(localPoint)
-│   ├── TransferMath       # src area -> dst area position mapping (proportional, axis-aligned)
-│   ├── LinkRules          # link-mode resolution, cost, cooldown math (ported, tested)
-│   └── EnergyBuffer
+src/main/java/io/github/myrddraall/mcsingularity   # the published mod
+├── MCSingularity, Config
+├── core/                  # no NeoForge or AE2 imports; unit tested
+│   ├── LinkRules          # link-mode resolution, costs, cooldowns
+│   ├── LinkMode, PadMode, PadStatus, PadActivity, SendMode, ReceiveMode
+│   ├── PadArea, Box, Face, Vec3d, PadSpace   # areas in a pad's own grid; PadSpace converts to world
+│   └── TransferMath, SwayMath
 ├── ae/                    # AE2 integration
-│   ├── TeleporterPadPart  # the part; owns slots, settings, charging
-│   ├── PadGridService     # IGridService + IGridServiceProvider, one per grid
-│   └── menu/, screen/
-├── tracking/
-│   ├── SingularityRegistry # SavedData: freq -> both ends' last-known location
-│   ├── PoseResolver       # interface: (Level, BlockPos, Direction) -> Pose
-│   ├── VanillaPoseResolver
-│   └── compat/sable/      # optional; loaded only if Sable is present
+│   ├── TeleporterPadPart  # the part: slots, settings, redstone, cooldowns, NBT
+│   ├── PadEnergy          # the pad's energy: internal buffer, energy cells, charging
+│   ├── PadGridService     # one per grid: pairs pads, runs teleports and swaps
+│   ├── SingularityRegistry # SavedData: where each end of each pair was last seen
+│   ├── PadUpgradeInventory, PadUpgradeSlot, ModeComponents, PadSettings (Memory Card)
+│   ├── TeleporterPadMenu, PadStats, PadText, PadInWorldTooltip (Jade / TOP)
+│   └── AreaOutlines, SingularityCommand, ViewOnlySlot
 ├── transfer/
-│   └── EntityTransfer     # chunk loading, dimension change, passengers
-└── client/
+│   ├── EntityTransfer     # scan an area, move entities (dimensions, passengers, safe landing)
+│   ├── SpatialSwap        # swap two cubes of blocks
+│   ├── ShipReach          # which grid a spatial cell's block is in (Sable ships)
+│   ├── Protection         # claims, spawn protection
+│   └── TeleportSickness
+├── client/                # screen, renderers, client config
+├── compat/jei/, datagen/, effect/, registry/
+src/dev/java/...           # dev runs only, never in the jar
+├── dev/                   # DevMod (second @Mod entry point), Testbed rigs, RigRun
+└── gametest/              # GameTests; Rig builds their networks and pads
 ```
 
 ### 1. Linking: singularity pair + same grid (`PadGridService`)
@@ -126,7 +132,7 @@ Tracking where each singularity is breaks into three parts.
   - Create assembly and disassembly (the block entity NBT is kept)
   - Sable assembly (the block entity moves into the plot)
 - `SingularityRegistry` records which end of the pair (A or B) is at which location. When a pad with a known `freq` reappears somewhere new, its entry moves instead of a new one being created.
-- **Duplicates.** Schematics, Schematicannon, creative pick-block and `/clone` can copy the NBT. A third live pad with the same `freq` gets `ERROR_FULL`.
+- **Duplicates.** Schematics, Schematicannon, creative pick-block and `/clone` can copy the NBT. A third live pad with the same `freq` gets `ERROR_FULL`. A copy also gets an end id of its own: when a pad turns up holding an end the registry has as placed elsewhere, and the original is still there (loaded, or in an unloaded chunk), it is a copy. Otherwise it moved. This is settled at the end of the tick, so a move that removes the old block after placing the new one is not taken for a copy.
 
 **b) World-space pose.**
 - `PoseResolver.resolve(level, blockPos, face)` returns the pad's actual pose:
@@ -448,6 +454,23 @@ Phase 10 status (branch `fix/teleporter-review`):
 - [x] Fixes above; `SafetyTests` adds 18 GameTests (68 GameTests)
 - [x] Testbed rigs `safe_landing` (slabs over the receiver), `spatial_edges` (wall torch and item frame at a swap's edge) and `frames_stay` (item frame on an entity pad)
 - [x] Hand tested in the dev client
+
+**Phase 11: Code review fixes**
+
+A code review of `main` (2026-12-12). Decisions:
+- Pads send their state to clients only when it changes. A blocked spatial pair used to set "linked" and then "interference" every tick, so each pad resent its lights twice a tick.
+- Ship interference (Sable lookups for every cell) is looked up every tick only while it matters (a side is ready and the pair is not blocked); otherwise once a second. Sable's methods found by reflection are looked up once per class.
+- A copied pad becomes an end of its own (see Duplicates above).
+- The Memory Card never takes an item from the player that the slot would refuse, and gives back anything that does not go in.
+- The per-slot card limit is read from the config each time.
+- If Create's contraption class loses its `controllerPos` field, the log says so once.
+- Dev code (testbed, GameTests, their structure) moved to the `dev` source set. The client, server and GameTest runs load it with the mod; the jar does not have it.
+- AE2 19.2.20 or later is required; the bundled Sable Companion range is capped below 2. The pad's glow sprite is added to the block atlas by our own atlas file.
+- The energy pool moved out of `TeleporterPadPart` into `PadEnergy`; GameTests share their setup helpers in `Rig`.
+
+Phase 11 status (branch `fix/code-review`):
+- [x] Fixes above, a GameTest for each bug fix and a pad NBT round trip (75 GameTests)
+- [ ] Hand tested in the dev client
 
 ## Decisions
 

@@ -1,11 +1,19 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import static io.github.myrddraall.mcsingularity.ae.PadText.line;
+import static io.github.myrddraall.mcsingularity.ae.PadText.lower;
+import static io.github.myrddraall.mcsingularity.ae.PadText.modeText;
+import static io.github.myrddraall.mcsingularity.ae.PadText.partnerPlace;
+import static io.github.myrddraall.mcsingularity.ae.PadText.statusLines;
+import static io.github.myrddraall.mcsingularity.ae.PadText.value;
+
 import net.minecraft.core.BlockPos;
 import appeng.client.gui.Icon;
 import appeng.client.gui.widgets.ToggleButton;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.IntSupplier;
 
 import appeng.client.gui.implementations.UpgradeableScreen;
 import appeng.client.gui.style.Blitter;
@@ -20,7 +28,6 @@ import io.github.myrddraall.mcsingularity.ae.PadText;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadMenu;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadMode;
-import io.github.myrddraall.mcsingularity.core.PadStatus;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -110,11 +117,6 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
         return bar;
     }
 
-    @FunctionalInterface
-    private interface IntSupplier {
-        int getAsInt();
-    }
-
     @Override
     protected void updateBeforeRender() {
         super.updateBeforeRender();
@@ -151,12 +153,10 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 : Component.literal(String.format(Locale.ROOT, "%016X", menu.frequency));
         var link = new ArrayList<Component>(List.of(Component.translatable("gui.mcsingularity.tt.link.title"),
                 status));
-        link.addAll(statusText(menu.status, menu.statusDetail));
+        link.addAll(statusLines(menu.status, menu.statusDetail));
         link.add(line("link.id", id));
         if (!menu.partnerDimension.isEmpty()) {
-            var at = BlockPos.of(menu.partnerWhere);
-            link.add(line(menu.status == PadStatus.PARTNER_IN_TRANSIT ? "link.last_at" : "link.at",
-                    value(dimensionName(menu.partnerDimension) + " " + at.getX() + ", " + at.getY() + ", " + at.getZ())));
+            link.add(partnerPlace(menu.status, menu.partnerDimension, BlockPos.of(menu.partnerWhere)));
         }
         linkTooltip.setTooltip(link);
 
@@ -196,19 +196,7 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 Component.translatable("gui.mcsingularity.state." + side + "." + lower(activity)).withStyle(colour)));
     }
 
-    private static Component modeText(PadMode mode, int range) {
-        return PadText.modeText(mode, range);
-    }
-
     // Tooltips always have the same lines, so they do not jump about as values change.
-
-    private static List<Component> statusText(PadStatus status, int detail) {
-        return PadText.statusLines(status, detail);
-    }
-
-    private static Component line(String key, Object... args) {
-        return Component.translatable("gui.mcsingularity.tt." + key, args).withStyle(ChatFormatting.GRAY);
-    }
 
     private static String seconds(int ticks) {
         return String.format(Locale.ROOT, "%.1f", Math.max(0, ticks) / 20.0);
@@ -261,10 +249,6 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
             return Component.empty();
         }
         return equation(rate(unit), Component.literal(" \u00d7 " + cells(count)).withStyle(ChatFormatting.GRAY));
-    }
-
-    private static Component value(String text) {
-        return Component.literal(text).withStyle(ChatFormatting.WHITE);
     }
 
     /** {@code 1 cell} / {@code 3 cells}. */
@@ -359,11 +343,6 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
                 line("area.offset", value(plural("blocks", boosters)), why));
     }
 
-    /** "Overworld", "Nether", "End", or the dimension's id. */
-    private static String dimensionName(String id) {
-        return PadText.dimensionName(id);
-    }
-
     /** "1 block" / "3 blocks". */
     private static String plural(String key, int count) {
         return Component.translatable("gui.mcsingularity.tt." + key + (count == 1 ? ".one" : ""), count).getString();
@@ -377,9 +356,5 @@ public class TeleporterPadScreen extends UpgradeableScreen<TeleporterPadMenu> {
             return 100;
         }
         return (int) Math.round(stored / max * 100);
-    }
-
-    private static String lower(Enum<?> value) {
-        return value == null ? "offline" : value.name().toLowerCase(Locale.ROOT);
     }
 }

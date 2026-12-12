@@ -1,12 +1,10 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
-import appeng.api.ids.AEComponents;
-import appeng.api.parts.PartHelper;
-import appeng.api.util.AEColor;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.cable;
+
 import appeng.blockentity.qnb.QuantumBridgeBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
-import appeng.core.definitions.AEParts;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
@@ -19,7 +17,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.Pig;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -45,7 +42,7 @@ public final class CrossDimensionTests {
     /** A pig carrying a chicken goes from the Overworld to the Nether, rider still mounted, both sick. */
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void teleportsAcrossDimensionsWithRiders(GameTestHelper helper) {
-        var rig = new Rig(helper, 0, 91L);
+        var rig = new TwoWorlds(helper, 0, 91L);
         helper.startSequence()
                 .thenWaitUntil(rig::assertFormed)
                 .thenExecute(rig::bridge)
@@ -74,7 +71,7 @@ public final class CrossDimensionTests {
     /** Taking the singularity out of the bridge splits the grid: the pads lose each other, each now off the network. */
     @GameTest(template = EMPTY, timeoutTicks = 300)
     public static void breakingTheBridgeDropsTheLink(GameTestHelper helper) {
-        var rig = new Rig(helper, 1, 92L);
+        var rig = new TwoWorlds(helper, 1, 92L);
         helper.startSequence()
                 .thenWaitUntil(rig::assertFormed)
                 .thenExecute(rig::bridge)
@@ -87,7 +84,7 @@ public final class CrossDimensionTests {
     }
 
     /** One test's two halves: the Overworld side in the test area, the Nether side at its own spot. */
-    private static final class Rig {
+    private static final class TwoWorlds {
         final GameTestHelper helper;
         final ServerLevel nether;
         final BlockPos netherBase;
@@ -96,7 +93,7 @@ public final class CrossDimensionTests {
         final BlockPos padB;
         final TeleporterPadPart a;
 
-        Rig(GameTestHelper helper, int slot, long freq) {
+        TwoWorlds(GameTestHelper helper, int slot, long freq) {
             this.helper = helper;
             var level = helper.getLevel();
             nether = level.getServer().getLevel(Level.NETHER);
@@ -104,15 +101,12 @@ public final class CrossDimensionTests {
                 throw new IllegalStateException("no Nether in the test world");
             }
 
-            helper.setBlock(new BlockPos(0, 1, 2), AEBlocks.CREATIVE_ENERGY_CELL.block());
-            for (int x = 1; x <= 10; x++) {
-                cable(level, helper.absolutePos(new BlockPos(x, 1, 2)));
-            }
+            Rig.network(helper);
             cable(level, helper.absolutePos(new BlockPos(6, 1, 3)));
             cable(level, helper.absolutePos(new BlockPos(6, 1, 4)));
             linkA = helper.absolutePos(new BlockPos(6, 3, 4));
             ring(level, linkA);
-            a = pad(level, helper.absolutePos(new BlockPos(2, 1, 2)), freq, true);
+            a = Rig.pad(level, helper.absolutePos(new BlockPos(2, 1, 2)), freq, ModRegistries.ENTITY_COMPONENT_1K.get(), false);
 
             // Far from spawn, a separate chunk per test slot.
             netherBase = new BlockPos(1024 + slot * 32, 64, 1024);
@@ -135,7 +129,7 @@ public final class CrossDimensionTests {
             linkB = netherBase.offset(5, 2, 2);
             ring(nether, linkB);
             padB = netherBase.east(2);
-            pad(nether, padB, freq, false);
+            Rig.pad(nether, padB, freq, null, false);
         }
 
         void assertFormed() {
@@ -178,10 +172,6 @@ public final class CrossDimensionTests {
             nether.setChunkForced(chunk.x, chunk.z, false);
         }
 
-        private static void cable(ServerLevel level, BlockPos pos) {
-            PartHelper.setPart(level, pos, null, null, AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
-        }
-
         /** A link chamber at {@code link} with 8 rings around it in the x-y plane. */
         private static void ring(ServerLevel level, BlockPos link) {
             level.setBlockAndUpdate(link, AEBlocks.QUANTUM_LINK.block().defaultBlockState());
@@ -192,21 +182,6 @@ public final class CrossDimensionTests {
                     }
                 }
             }
-        }
-
-        /** A pad on top of the cable at {@code pos}; {@code sends} gives it a 1k component, else receive-only. */
-        private static TeleporterPadPart pad(ServerLevel level, BlockPos pos, long freq, boolean sends) {
-            var pad = PartHelper.setPart(level, pos, Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
-            if (pad == null) {
-                throw new IllegalStateException("could not place a pad at " + pos);
-            }
-            var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
-            singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
-            pad.getSingularityInventory().insertItem(0, singularity, false);
-            if (sends) {
-                pad.getModeInventory().insertItem(0, new ItemStack(ModRegistries.ENTITY_COMPONENT_1K.get()), false);
-            }
-            return pad;
         }
     }
 }

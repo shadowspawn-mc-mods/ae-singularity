@@ -72,6 +72,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
@@ -1420,6 +1421,14 @@ public final class Testbed {
         NeoForge.EVENT_BUS.addListener(Testbed::onServerStarted);
         NeoForge.EVENT_BUS.addListener(Testbed::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(Testbed::onServerTick);
+        NeoForge.EVENT_BUS.addListener(Testbed::onServerStopping);
+    }
+
+    /** Leaving the world ends its runs and loops, so none of them acts on the next world. Public for the GameTests. */
+    public static void onServerStopping(ServerStoppingEvent event) {
+        RigRun.cancelAll();
+        LOOPS.clear();
+        PRESSED.clear();
     }
 
     private static void onServerStarted(ServerStartedEvent event) {

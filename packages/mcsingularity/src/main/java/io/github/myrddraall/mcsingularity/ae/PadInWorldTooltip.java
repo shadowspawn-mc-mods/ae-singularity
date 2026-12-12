@@ -10,7 +10,6 @@ import io.github.myrddraall.mcsingularity.core.PadStatus;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -60,17 +59,11 @@ public final class PadInWorldTooltip {
         tooltip.addLine(PadText.modeText(mode, data.getInt(RANGE)).copy().withStyle(ChatFormatting.GRAY));
         int cooldown = data.getInt(COOLDOWN);
         if (cooldown > 0) {
-            tooltip.addLine(PadText.line("cooldown.left", value(String.format(Locale.ROOT, "%.1f s", cooldown / 20.0))));
+            tooltip.addLine(PadText.line("cooldown.left", PadText.value(String.format(Locale.ROOT, "%.1f s", cooldown / 20.0))));
         }
         if (data.contains(PARTNER_DIM)) {
-            var at = BlockPos.of(data.getLong(PARTNER_POS));
-            tooltip.addLine(PadText.line(status == PadStatus.PARTNER_IN_TRANSIT ? "link.last_at" : "link.at",
-                    value(PadText.dimensionName(data.getString(PARTNER_DIM)) + " " + at.getX() + ", " + at.getY()
-                            + ", " + at.getZ())));
+            tooltip.addLine(PadText.partnerPlace(status, data.getString(PARTNER_DIM),
+                    BlockPos.of(data.getLong(PARTNER_POS))));
         }
-    }
-
-    private static Component value(String text) {
-        return Component.literal(text).withStyle(ChatFormatting.WHITE);
     }
 }

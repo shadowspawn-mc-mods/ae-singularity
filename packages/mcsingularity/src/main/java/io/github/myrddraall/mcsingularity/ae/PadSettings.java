@@ -24,9 +24,9 @@ public record PadSettings(SendMode sendMode, ReceiveMode receiveMode, Optional<I
         Optional<Item> energyCell) {
 
     private static final Codec<SendMode> SEND_CODEC = Codec.STRING.xmap(
-            s -> parse(SendMode.class, s, SendMode.IGNORE), Enum::name);
+            s -> parseEnum(SendMode.class, s, SendMode.IGNORE), Enum::name);
     private static final Codec<ReceiveMode> RECEIVE_CODEC = Codec.STRING.xmap(
-            s -> parse(ReceiveMode.class, s, ReceiveMode.IGNORE), Enum::name);
+            s -> parseEnum(ReceiveMode.class, s, ReceiveMode.IGNORE), Enum::name);
 
     public static final Codec<PadSettings> CODEC = RecordCodecBuilder.create(i -> i.group(
             SEND_CODEC.fieldOf("send_mode").forGetter(PadSettings::sendMode),
@@ -38,7 +38,8 @@ public record PadSettings(SendMode sendMode, ReceiveMode receiveMode, Optional<I
     public static final StreamCodec<RegistryFriendlyByteBuf, PadSettings> STREAM_CODEC = ByteBufCodecs
             .fromCodecWithRegistries(CODEC);
 
-    private static <E extends Enum<E>> E parse(Class<E> type, String name, E fallback) {
+    /** The constant named {@code name}, or {@code fallback} for an unknown name (an older or newer save). */
+    static <E extends Enum<E>> E parseEnum(Class<E> type, String name, E fallback) {
         try {
             return Enum.valueOf(type, name);
         } catch (IllegalArgumentException e) {

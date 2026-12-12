@@ -29,7 +29,6 @@ import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
 /**
@@ -162,6 +161,16 @@ public final class PadGridService implements IGridServiceProvider {
             b.setStatus(PadStatus.NO_LINK_MODE);
             return;
         }
+        if (mode == LinkMode.SPATIAL_TWOWAY) {
+            // Settle the status before setting it: a pad set to LINKED and then to INTERFERENCE in one tick
+            // would send its lights to clients twice a tick.
+            int causes = interference(a, b);
+            if (causes != 0) {
+                a.setStatus(PadStatus.INTERFERENCE, causes);
+                b.setStatus(PadStatus.INTERFERENCE, swapSides(causes));
+                return;
+            }
+        }
         a.setStatus(PadStatus.LINKED);
         b.setStatus(PadStatus.LINKED);
 
@@ -180,11 +189,7 @@ public final class PadGridService implements IGridServiceProvider {
                 }
             }
             case SPATIAL_TWOWAY -> {
-                int causes = interference(a, b);
-                if (causes != 0) {
-                    a.setStatus(PadStatus.INTERFERENCE, causes);
-                    b.setStatus(PadStatus.INTERFERENCE, swapSides(causes));
-                } else if (!trySpatial(a, b)) {
+                if (!trySpatial(a, b)) {
                     trySpatial(b, a);
                 }
             }
@@ -195,7 +200,9 @@ public final class PadGridService implements IGridServiceProvider {
 
     /**
      * Spatial interference, as {@code PadStatus.INTERFERE_*} bits from {@code a}'s point of view (0: none): in one
-     * level, the two swap areas overlap, {@code a} is in {@code b}'s area, or {@code b} is in {@code a}'s.
+     * level, the two swap areas overlap, {@code a} is in {@code b}'s area, or {@code b} is in {@code a}'s. With a pad
+     * on a ship every cell has to be looked up across grids, so that is only redone when a swap could start or once a
+     * second (see {@link LinkRules#recheckShipInterference}); in between the pads keep the causes they show.
      */
     private static int interference(TeleporterPadPart a, TeleporterPadPart b) {
         var level = a.getServerLevel();
@@ -209,6 +216,10 @@ public final class PadGridService implements IGridServiceProvider {
             return 0;
         }
         if (!a.getSpace().isWorld() || !b.getSpace().isWorld()) {
+            boolean blocked = a.getStatus() == PadStatus.INTERFERENCE;
+            if (!LinkRules.recheckShipInterference(a.canSend() || b.canSend(), blocked, level.getGameTime())) {
+                return blocked ? a.getStatusDetail() : 0;
+            }
             // A pad on a ship: its cube is in the ship's grid, so compare the blocks the cells reach.
             return SpatialSwap.interference(level, min(areaA), ShipReach.of(level, a.getPos()), a.getPos(),
                     min(areaB), ShipReach.of(level, b.getPos()), b.getPos(), range);

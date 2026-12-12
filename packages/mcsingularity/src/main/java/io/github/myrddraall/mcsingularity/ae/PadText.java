@@ -7,6 +7,7 @@ import java.util.Locale;
 import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /** Text about a pad shared by its screen and the in-world tooltip (Jade / The One Probe). */
@@ -54,13 +55,20 @@ public final class PadText {
         return Component.translatable("gui.mcsingularity.mode." + lower(mode), range, range, range);
     }
 
-    public static String dimensionName(String id) {
-        return switch (id) {
-            case "minecraft:overworld" -> "Overworld";
-            case "minecraft:the_nether" -> "Nether";
-            case "minecraft:the_end" -> "End";
-            default -> id;
-        };
+    /**
+     * Where the partner is ("Partner at: Nether 10, 64, -3"), or was last seen while a contraption carries it. A
+     * dimension without a name in the lang file shows its id.
+     */
+    public static Component partnerPlace(PadStatus status, String dimension, BlockPos at) {
+        var name = Component.translatableWithFallback("gui.mcsingularity.dimension." + dimension.replace(':', '.'),
+                dimension);
+        return line(status == PadStatus.PARTNER_IN_TRANSIT ? "link.last_at" : "link.at",
+                name.append(" " + at.getX() + ", " + at.getY() + ", " + at.getZ()).withStyle(ChatFormatting.WHITE));
+    }
+
+    /** A value in a tooltip line: white. */
+    public static Component value(String text) {
+        return Component.literal(text).withStyle(ChatFormatting.WHITE);
     }
 
     /** A grey tooltip line, {@code gui.mcsingularity.tt.<key>}. */

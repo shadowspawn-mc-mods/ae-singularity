@@ -78,19 +78,6 @@ public final class SpatialSwap {
                 && Math.abs(minA.getZ() - minB.getZ()) < size;
     }
 
-    /** Swaps two cubes, each in its own pad's grid only, with no protection checks. */
-    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, ServerLevel levelB,
-            BlockPos minB, PadSpace spaceB, int size) {
-        return swap(levelA, minA, spaceA, OWN_GRID, levelB, minB, spaceB, OWN_GRID, size, List.of());
-    }
-
-    /** Swaps two cubes with no protection checks. */
-    public static List<Entity> swap(ServerLevel levelA, BlockPos minA, PadSpace spaceA, Cells cellsA,
-            ServerLevel levelB, BlockPos minB, PadSpace spaceB, Cells cellsB, int size, Collection<Slot> keep) {
-        return swap(levelA, minA, spaceA, cellsA, Protection.ANYWHERE, levelB, minB, spaceB, cellsB,
-                Protection.ANYWHERE, size, keep);
-    }
-
     /**
      * Swaps the cube of side {@code size} at {@code minA} in level A with the one at {@code minB} in level B. Each
      * cell finds its block through its side's {@code Cells}, so a pad on a ship reaches the world or another ship.
@@ -160,12 +147,12 @@ public final class SpatialSwap {
     }
 
     /**
-     * Inside the world (see {@link #insideWorld}), not in AE2's spatial blacklist or our own tag, and breakable (no
+     * Placeable (see {@link #placeable}), not in AE2's spatial blacklist or our own tag, and breakable (no
      * bedrock). Other teleporter pads move with their blocks; the two doing the swap are never in the areas
      * ({@code PadGridService} refuses that as interference).
      */
     public static boolean movable(ServerLevel level, BlockPos pos) {
-        if (!insideWorld(level, pos)) {
+        if (!placeable(level, pos)) {
             return false;
         }
         var state = level.getBlockState(pos);
@@ -184,7 +171,7 @@ public final class SpatialSwap {
      * roof) and inside the world border. A block sent outside the build height would be lost: the game refuses to
      * place it.
      */
-    public static boolean insideWorld(ServerLevel level, BlockPos pos) {
+    public static boolean placeable(ServerLevel level, BlockPos pos) {
         if (level.isOutsideBuildHeight(pos)) {
             return false;
         }
@@ -259,18 +246,33 @@ public final class SpatialSwap {
         return out;
     }
 
+    private static boolean controllerWarned;
+
+    /**
+     * The {@code controllerPos} field of a Create contraption entity, or null. Logs once if Create's
+     * {@code ControlledContraptionEntity} no longer has it, since swaps would then break contraptions. Public for the
+     * GameTests.
+     */
     @Nullable
-    private static BlockPos controllerPos(Entity e) {
-        for (Class<?> c = e.getClass(); c != null && c != Entity.class; c = c.getSuperclass()) {
+    public static BlockPos controllerPos(Object contraption) {
+        boolean controlled = false;
+        for (Class<?> c = contraption.getClass(); c != null && c != Entity.class && c != Object.class;
+                c = c.getSuperclass()) {
+            controlled |= c.getSimpleName().equals("ControlledContraptionEntity");
             try {
                 var field = c.getDeclaredField("controllerPos");
                 field.setAccessible(true);
-                return field.get(e) instanceof BlockPos pos ? pos : null;
+                return field.get(contraption) instanceof BlockPos pos ? pos : null;
             } catch (NoSuchFieldException ignored) {
                 // not declared here
             } catch (ReflectiveOperationException | RuntimeException ex) {
                 return null;
             }
+        }
+        if (controlled && !controllerWarned) {
+            controllerWarned = true;
+            MCSingularity.LOGGER.warn("Spatial swap: Create's {} has no controllerPos field, so swaps cannot keep "
+                    + "contraption controllers in place", contraption.getClass().getName());
         }
         return null;
     }

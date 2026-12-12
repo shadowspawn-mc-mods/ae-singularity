@@ -96,6 +96,20 @@ public final class LinkRules {
         return Math.max(1, (int) Math.round(base * factor));
     }
 
+    /** How often a spatial pair with a pad on a ship looks again for interference while it cannot swap, in ticks. */
+    public static final int SHIP_INTERFERENCE_RECHECK = 20;
+
+    /**
+     * Whether a spatial pair with a pad on a ship should look up its interference this tick (each of its cells is
+     * found across grids, which is too slow for every tick): when a swap could start and the pair is not known to be
+     * blocked, and otherwise once every {@link #SHIP_INTERFERENCE_RECHECK} ticks, so the status follows the ship.
+     *
+     * @param ready   either pad is ready to send
+     * @param blocked the pair showed interference last time
+     */
+    public static boolean recheckShipInterference(boolean ready, boolean blocked, long gameTime) {
+        return ready && !blocked || gameTime % SHIP_INTERFERENCE_RECHECK == 0;
+    }
 
     /** A pad's size and the cards that change its costs. */
     public record Side(int range, int accelerationCards, int energyCards) {}

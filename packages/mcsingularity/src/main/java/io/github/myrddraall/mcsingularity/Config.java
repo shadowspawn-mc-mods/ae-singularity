@@ -3,8 +3,9 @@ package io.github.myrddraall.mcsingularity;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
- * Server config. Defaults carried over from mc-ae-quantum for balance reference.
- * Costs are AE per block of scanned volume; cooldowns are ticks per block.
+ * Server config, synced to clients. Defaults carried over from mc-ae-quantum for balance reference. Costs are AE per
+ * block, times the volume to the power {@code costExponent}; cooldowns are fixed numbers of ticks, shortened by
+ * Acceleration Cards.
  */
 public final class Config {
     private static final ModConfigSpec.Builder B = new ModConfigSpec.Builder();

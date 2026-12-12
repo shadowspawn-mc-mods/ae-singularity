@@ -120,4 +120,17 @@ class LinkRulesTest {
         // The cube given is used, not the pad's own range: a range-5 pad swapping a 1x1x1 cube.
         assertEquals(100, LinkRules.swapCost(linear, 100, side(5, 0, 0), 1));
     }
+
+    @Test
+    void shipInterferenceIsLookedUpOnlyWhenItMatters() {
+        // A swap could start and nothing is known to be in the way: look now, so the swap never runs blind.
+        assertTrue(LinkRules.recheckShipInterference(true, false, 7));
+        // Known to be blocked, or not ready: only once a second, however long that lasts.
+        for (long t = 1; t < LinkRules.SHIP_INTERFERENCE_RECHECK; t++) {
+            assertFalse(LinkRules.recheckShipInterference(true, true, t), "blocked, tick " + t);
+            assertFalse(LinkRules.recheckShipInterference(false, false, t), "not ready, tick " + t);
+        }
+        assertTrue(LinkRules.recheckShipInterference(false, false, LinkRules.SHIP_INTERFERENCE_RECHECK * 3));
+        assertTrue(LinkRules.recheckShipInterference(true, true, LinkRules.SHIP_INTERFERENCE_RECHECK * 3));
+    }
 }

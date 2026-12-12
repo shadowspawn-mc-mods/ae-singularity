@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +52,9 @@ public final class SingularityRegistry extends SavedData {
     /** One end: the pad's block position and its world position (they differ on a ship). */
     public record End(UUID id, long freq, ResourceKey<Level> dimension, BlockPos pos, Vec3d world, State state,
             long lastSeen) {
+        boolean isAt(Level level, BlockPos at) {
+            return dimension.equals(level.dimension()) && pos.equals(at);
+        }
     }
 
     /** Server pads in the world right now. Not saved. */
@@ -65,6 +69,12 @@ public final class SingularityRegistry extends SavedData {
 
     private record Left(UUID id, ServerLevel level, BlockPos pos) {
     }
+
+    /**
+     * Pads whose end the registry has as placed somewhere else: moved there, or a copy of a pad that is still there
+     * (/clone, a schematic). Which one is settled at the end of the tick, once moves are done.
+     */
+    private static final Set<TeleporterPadPart> CLAIMS = new LinkedHashSet<>();
 
     private final Map<UUID, End> ends = new LinkedHashMap<>();
     /** {@link #ends} by frequency. */
@@ -144,6 +154,11 @@ public final class SingularityRegistry extends SavedData {
 
     /** Writes the pad's current place, as a placed end. */
     static void record(TeleporterPadPart pad) {
+        record(pad, false);
+    }
+
+    /** {@code settled}: a claim on another place's end was settled, so write this place. */
+    private static void record(TeleporterPadPart pad, boolean settled) {
         invalidate();
         var level = pad.getServerLevel();
         var pos = pad.getPos();
@@ -152,8 +167,13 @@ public final class SingularityRegistry extends SavedData {
             return;
         }
         var id = pad.ensureEndId();
-        var world = pad.getSpace().toWorld(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
         var registry = get(level.getServer());
+        var known = registry.ends.get(id);
+        if (!settled && known != null && known.state() == State.PLACED && !known.isAt(level, pos)) {
+            CLAIMS.add(pad);
+            return;
+        }
+        var world = pad.getSpace().toWorld(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
         var end = new End(id, freq, level.dimension(), pos.immutable(), world, State.PLACED, level.getGameTime());
         var old = registry.put(end);
         if (old == null || old.state() != State.PLACED || !old.pos().equals(pos)) {
@@ -249,6 +269,9 @@ public final class SingularityRegistry extends SavedData {
             }
             LEFT.clear();
         }
+        if (!CLAIMS.isEmpty()) {
+            settleClaims(server);
+        }
         if (server.getTickCount() % REFRESH_TICKS == 0) {
             for (var pad : List.copyOf(LIVE)) {
                 record(pad);
@@ -256,9 +279,51 @@ public final class SingularityRegistry extends SavedData {
         }
     }
 
+    /**
+     * A pad claiming an end placed elsewhere is a copy if the original is still there: live, or in an unloaded chunk.
+     * The copy becomes a new end, so it counts towards the pair's limit even after its chunk unloads. Otherwise the
+     * pad moved (Create, Sable): the end follows it.
+     */
+    private static void settleClaims(MinecraftServer server) {
+        var claims = List.copyOf(CLAIMS);
+        CLAIMS.clear();
+        var registry = get(server);
+        for (var pad : claims) {
+            var id = pad.getEndId();
+            if (!LIVE.contains(pad) || id == null || pad.getServerLevel() == null || pad.getPos() == null) {
+                continue;
+            }
+            var known = registry.ends.get(id);
+            if (known != null && known.state() == State.PLACED && originalAt(server, known, pad)) {
+                var fresh = pad.renewEndId();
+                LOG.info("Pad at {} is a copy of the one at {}: it is now singularity {} end {}", pad.getPos(),
+                        known.pos(), Long.toHexString(known.freq()), fresh);
+            }
+            record(pad, true);
+        }
+    }
+
+    private static boolean originalAt(MinecraftServer server, End end, TeleporterPadPart claimant) {
+        var level = server.getLevel(end.dimension());
+        if (level == null || end.isAt(claimant.getServerLevel(), claimant.getPos())) {
+            return false;
+        }
+        if (level.getChunkSource().getChunkNow(end.pos().getX() >> 4, end.pos().getZ() >> 4) == null) {
+            return true;
+        }
+        for (var pad : LIVE) {
+            if (pad != claimant && end.id().equals(pad.getEndId()) && pad.getServerLevel() == level
+                    && end.pos().equals(pad.getPos())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void onServerStopped(ServerStoppedEvent event) {
         LIVE.clear();
         LEFT.clear();
+        CLAIMS.clear();
         invalidate();
     }
 
