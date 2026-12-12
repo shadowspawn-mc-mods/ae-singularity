@@ -470,7 +470,7 @@ A code review of `main` (2026-12-12). Decisions:
 
 Phase 11 status (branch `fix/code-review`):
 - [x] Fixes above, a GameTest for each bug fix and a pad NBT round trip (75 GameTests)
-- [ ] Hand tested in the dev client
+- [x] Hand tested in the dev client
 
 ## Decisions
 
