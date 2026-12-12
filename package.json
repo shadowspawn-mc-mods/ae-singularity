@@ -1,8 +1,8 @@
 {
-  "name": "@myrddraall/mc-singularity-workspace",
+  "name": "@myrddraall/ae-singularity-workspace",
   "version": "0.0.0-MAIN",
   "private": true,
-  "description": "MC Singularity: workspace root",
+  "description": "AE Singularity: workspace root",
   "scripts": {
     "build": "devutil run build",
     "check": "wireit",
@@ -27,7 +27,7 @@
   "keywords": [],
   "author": "myrddraall",
   "license": "MIT",
-  "repository": "myrddraall/mc-singularity.git",
+  "repository": "myrddraall/ae-singularity.git",
   "engines": {
     "node": ">=24"
   },

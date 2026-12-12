@@ -1,0 +1,8 @@
+{
+  "sources": [
+    {
+      "type": "single",
+      "resource": "ae_singularity:part/teleporter_pad_glow"
+    }
+  ]
+}
