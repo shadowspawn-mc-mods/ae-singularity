@@ -478,6 +478,7 @@ Phase 11 status (branch `fix/code-review`):
 2. **Mod ID and package:** `mcsingularity` / `io.github.myrddraall.mcsingularity`.
 3. **License:** MIT.
 4. **Spatial mode:** in scope for v1 (Phase 5).
+5. **Partner chunk not ticking entities:** pads still send. If the partner's chunk is loaded but not ticking entities (at the edge of the loaded area), arrivals wait there, frozen and unseen, until it ticks. They are not lost.
 
 ## Dev notes
 
