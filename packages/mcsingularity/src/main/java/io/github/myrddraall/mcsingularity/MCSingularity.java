@@ -40,7 +40,6 @@ public final class MCSingularity {
         NeoForge.EVENT_BUS.addListener(SingularityRegistry::onServerTick);
         NeoForge.EVENT_BUS.addListener(SingularityRegistry::onServerStopped);
         NeoForge.EVENT_BUS.addListener(SingularityCommand::register);
-        io.github.myrddraall.mcsingularity.dev.Testbed.register(); // dev environment only
     }
 
     private static void commonSetup(FMLCommonSetupEvent event) {

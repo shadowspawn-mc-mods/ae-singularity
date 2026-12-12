@@ -1,5 +1,8 @@
 package io.github.myrddraall.mcsingularity.transfer;
 
+import java.lang.reflect.Method;
+import java.util.Optional;
+
 import org.jetbrains.annotations.Nullable;
 
 import dev.ryanhcode.sable.companion.SableCompanion;
@@ -67,13 +70,29 @@ public final class ShipReach {
     }
 
     private static boolean warned;
+    /** Sable's {@code getPlot} and {@code getBoundingBox}, looked up once per class. */
+    private static final ClassValue<Optional<Method>> GET_PLOT = publicMethod("getPlot");
+    private static final ClassValue<Optional<Method>> GET_BOUNDS = publicMethod("getBoundingBox");
+
+    private static ClassValue<Optional<Method>> publicMethod(String name) {
+        return new ClassValue<>() {
+            @Override
+            protected Optional<Method> computeValue(Class<?> type) {
+                try {
+                    return Optional.of(type.getMethod(name));
+                } catch (NoSuchMethodException e) {
+                    return Optional.empty();
+                }
+            }
+        };
+    }
 
     /** The ship's block bounds in its plot (Sable's {@code SubLevel.getPlot().getBoundingBox()}), or null. */
     @Nullable
     private static BoundingBox3ic plotBounds(SubLevelAccess ship) {
         try {
-            var plot = ship.getClass().getMethod("getPlot").invoke(ship);
-            return (BoundingBox3ic) plot.getClass().getMethod("getBoundingBox").invoke(plot);
+            var plot = GET_PLOT.get(ship.getClass()).orElseThrow().invoke(ship);
+            return (BoundingBox3ic) GET_BOUNDS.get(plot.getClass()).orElseThrow().invoke(plot);
         } catch (ReflectiveOperationException | RuntimeException e) {
             if (!warned) {
                 warned = true;

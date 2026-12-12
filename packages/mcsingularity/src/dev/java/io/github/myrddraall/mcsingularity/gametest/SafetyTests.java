@@ -1,15 +1,23 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
+import static io.github.myrddraall.mcsingularity.gametest.Rig.move;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.network;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.pad;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.scan;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.singularity;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.swap;
+
+import appeng.api.parts.IPartHost;
+import io.github.myrddraall.mcsingularity.ae.SingularityRegistry;
+import io.github.myrddraall.mcsingularity.dev.RigRun;
+import io.github.myrddraall.mcsingularity.dev.Testbed;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import appeng.api.ids.AEComponents;
-import appeng.api.parts.PartHelper;
-import appeng.api.util.AEColor;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
-import appeng.core.definitions.AEParts;
 import appeng.util.SettingsFrom;
 import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.MCSingularity;
@@ -21,7 +29,6 @@ import io.github.myrddraall.mcsingularity.core.PadStatus;
 import io.github.myrddraall.mcsingularity.core.ReceiveMode;
 import io.github.myrddraall.mcsingularity.core.SendMode;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
-import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
 import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.transfer.TeleportSickness;
 import net.minecraft.core.BlockPos;
@@ -34,7 +41,6 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
@@ -78,8 +84,8 @@ public final class SafetyTests {
         dragon.aiStep(); // places the parts around it
         var part = dragon.getParts()[0].getBoundingBox().getCenter();
         var body = dragon.getBoundingBox().getCenter();
-        var nearPart = EntityTransfer.scan(level, around(part.x, part.y, part.z), PadSpace.WORLD);
-        var nearBody = EntityTransfer.scan(level, around(body.x, body.y, body.z), PadSpace.WORLD);
+        var nearPart = scan(level, around(part.x, part.y, part.z), PadSpace.WORLD);
+        var nearBody = scan(level, around(body.x, body.y, body.z), PadSpace.WORLD);
         dragon.discard();
         helper.assertTrue(nearPart.isEmpty(), "found at a part: " + nearPart);
         helper.assertTrue(nearBody.isEmpty(), "found at the body: " + nearBody);
@@ -182,10 +188,10 @@ public final class SafetyTests {
         var belowBottom = new Box(home.getX(), bottom - 2, home.getZ(), home.getX() + 1, bottom - 1, home.getZ() + 1);
         var netherRoof = new Box(0, 200, 0, 1, 201, 1);
         for (var dst : List.of(aboveTop, belowBottom)) {
-            var arrived = EntityTransfer.move(List.of(pig), src, PadSpace.WORLD, level, dst, PadSpace.WORLD);
+            var arrived = move(List.of(pig), src, PadSpace.WORLD, level, dst, PadSpace.WORLD);
             helper.assertTrue(arrived.isEmpty() && pig.blockPosition().equals(home), "moved to " + pig.blockPosition());
         }
-        var arrived = EntityTransfer.move(List.of(pig), src, PadSpace.WORLD, nether, netherRoof, PadSpace.WORLD);
+        var arrived = move(List.of(pig), src, PadSpace.WORLD, nether, netherRoof, PadSpace.WORLD);
         helper.assertTrue(arrived.isEmpty() && pig.isAlive(), "sent to the Nether roof");
         helper.succeed();
     }
@@ -212,7 +218,7 @@ public final class SafetyTests {
         });
     }
 
-    /** Two-way pads whose areas overlap move an entity in both once, A to B, not there and straight back. */
+    /** Two-way pads whose areas overlap move an entity in both once, not there and straight back. */
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void overlappingTwoWayAreasMoveOnce(GameTestHelper helper) {
         network(helper);
@@ -226,10 +232,13 @@ public final class SafetyTests {
                 throw new net.minecraft.gametest.framework.GameTestAssertException("pig not moved");
             }
             helper.assertTrue(sickness.getAmplifier() == 0, "moved more than once: level " + (sickness.getAmplifier() + 1));
-            // A to B: x=3 in A's 1..3 area is x=5 in B's 3..5.
-            var want = helper.absolutePos(new BlockPos(5, 2, 2)); // it settles onto the cable below
-            helper.assertTrue(pig.getBlockX() == want.getX() && pig.getBlockZ() == want.getZ(),
-                    "pig at " + pig.blockPosition() + ", want above " + want);
+            // Which pad goes first depends on the order the grid lists them (AE2 grid merges can change it):
+            // x=3 is x=5 in B's 3..5 area going A to B, or x=1 in A's 1..3 going B to A.
+            var toB = helper.absolutePos(new BlockPos(5, 2, 2)); // it settles onto the cable below
+            var toA = helper.absolutePos(new BlockPos(1, 2, 2));
+            helper.assertTrue((pig.getBlockX() == toB.getX() || pig.getBlockX() == toA.getX())
+                    && pig.getBlockZ() == toB.getZ(), "pig at " + pig.blockPosition() + ", want above " + toB
+                    + " or " + toA);
         });
     }
 
@@ -295,13 +304,13 @@ public final class SafetyTests {
         ((ChestBlockEntity) helper.getBlockEntity(chest)).setItem(0, new ItemStack(Items.DIAMOND, 5));
         var abs = helper.absolutePos(chest);
         var top = new BlockPos(abs.getX(), level.getMaxBuildHeight(), abs.getZ());
-        SpatialSwap.swap(level, abs, PadSpace.WORLD, level, top, PadSpace.WORLD, 1);
+        swap(level, abs, level, top, 1);
         helper.assertBlockPresent(Blocks.CHEST, chest);
         var held = ((ChestBlockEntity) helper.getBlockEntity(chest)).getItem(0);
         helper.assertTrue(held.is(Items.DIAMOND) && held.getCount() == 5, "chest holds " + held);
         var nether = level.getServer().getLevel(Level.NETHER);
-        helper.assertFalse(SpatialSwap.insideWorld(nether, new BlockPos(0, 200, 0)), "Nether roof is inside the world");
-        helper.assertTrue(SpatialSwap.insideWorld(nether, new BlockPos(0, 100, 0)), "Nether y=100 is outside the world");
+        helper.assertFalse(SpatialSwap.placeable(nether, new BlockPos(0, 200, 0)), "Nether roof is inside the world");
+        helper.assertTrue(SpatialSwap.placeable(nether, new BlockPos(0, 100, 0)), "Nether y=100 is outside the world");
         helper.succeed();
     }
 
@@ -313,8 +322,7 @@ public final class SafetyTests {
         var torch = new BlockPos(2, 2, 2);
         helper.setBlock(torch, Blocks.WALL_TORCH.defaultBlockState().setValue(WallTorchBlock.FACING, Direction.SOUTH));
         var other = new BlockPos(8, 2, 2);
-        SpatialSwap.swap(level, helper.absolutePos(torch), PadSpace.WORLD, level, helper.absolutePos(other),
-                PadSpace.WORLD, 1);
+        swap(level, helper.absolutePos(torch), level, helper.absolutePos(other), 1);
         helper.assertBlockNotPresent(Blocks.WALL_TORCH, other);
         var drops = level.getEntitiesOfClass(ItemEntity.class, new AABB(helper.absolutePos(other)).inflate(2),
                 e -> e.getItem().is(Items.TORCH));
@@ -332,7 +340,7 @@ public final class SafetyTests {
         TeleportSickness.apply(List.of(pig));
         helper.assertTrue(TeleportSickness.isTeleportBlocked(pig), "pig not immune");
         helper.setBlock(b, Blocks.STONE);
-        SpatialSwap.swap(level, helper.absolutePos(a), PadSpace.WORLD, level, helper.absolutePos(b), PadSpace.WORLD, 1);
+        swap(level, helper.absolutePos(a), level, helper.absolutePos(b), 1);
         helper.assertTrue(pig.blockPosition().equals(helper.absolutePos(b)), "pig at " + pig.blockPosition());
         helper.assertTrue(helper.getLevel().noCollision(pig), "pig inside a block");
         helper.succeed();
@@ -433,30 +441,61 @@ public final class SafetyTests {
         helper.succeed();
     }
 
-    /** A third pad with the pair is still counted once its chunk unloads: the pair stays "Too many". */
+    /**
+     * A copy of a pad (/clone, a schematic) made far away becomes an end of its own, so it still counts once its chunk
+     * unloads: the pair stays "Too many".
+     */
     @GameTest(template = EMPTY, timeoutTicks = 600)
-    public static void aThirdPadInAnUnloadedChunkIsTooMany(GameTestHelper helper) {
+    public static void aCopiedPadInAnUnloadedChunkIsTooMany(GameTestHelper helper) {
         network(helper);
         var level = helper.getLevel();
         var a = pad(helper, 2, 2009L, ModRegistries.ENTITY_COMPONENT_1K, true);
         pad(helper, 8, 2009L, null, true);
-        var far = new BlockPos(helper.absolutePos(BlockPos.ZERO).getX() + 4096, helper.absolutePos(BlockPos.ZERO).getY() + 2,
-                helper.absolutePos(BlockPos.ZERO).getZ());
+        var from = helper.absolutePos(new BlockPos(2, 1, 2));
+        var far = from.offset(4096, 1, 0);
         var chunk = new ChunkPos(far);
+        TeleporterPadPart[] copy = new TeleporterPadPart[1];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.LINKED, "pad A " + a.getStatus()))
                 .thenExecute(() -> {
                     level.setChunkForced(chunk.x, chunk.z, true);
                     level.setBlockAndUpdate(far.below(), Blocks.STONE.defaultBlockState());
-                    var copy = PartHelper.setPart(level, far, Direction.UP, null, ModRegistries.TELEPORTER_PAD.get());
-                    copy.getSingularityInventory().insertItem(0, singularity(2009L), false);
+                    // As /clone does: the same block and block entity data, pad A's end id included.
+                    var tag = level.getBlockEntity(from).saveWithFullMetadata(level.registryAccess());
+                    tag.putInt("x", far.getX());
+                    tag.putInt("y", far.getY());
+                    tag.putInt("z", far.getZ());
+                    level.setBlockAndUpdate(far, level.getBlockState(from));
+                    level.getBlockEntity(far).loadWithComponents(tag, level.registryAccess());
+                    copy[0] = level.getBlockEntity(far) instanceof IPartHost host
+                            && host.getPart(Direction.UP) instanceof TeleporterPadPart p ? p : null;
+                    helper.assertTrue(copy[0] != null, "no copy");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.ERROR_FULL, "pad A " + a.getStatus()))
-                .thenExecute(() -> level.setChunkForced(chunk.x, chunk.z, false))
+                .thenExecute(() -> {
+                    helper.assertTrue(copy[0].getEndId() != null && !copy[0].getEndId().equals(a.getEndId()),
+                            "the copy kept pad A's end id");
+                    helper.assertTrue(SingularityRegistry.endCount(level.getServer(), 2009L) == 3,
+                            "ends " + SingularityRegistry.endCount(level.getServer(), 2009L));
+                    level.setChunkForced(chunk.x, chunk.z, false);
+                })
                 .thenWaitUntil(() -> helper.assertTrue(level.getChunkSource().getChunkNow(chunk.x, chunk.z) == null,
                         "far chunk still loaded"))
                 .thenIdle(5)
                 .thenExecute(() -> helper.assertTrue(a.getStatus() == PadStatus.ERROR_FULL, "pad A " + a.getStatus()))
+                .thenSucceed();
+    }
+
+    /** Leaving the world ends the testbed's rig runs, so none of them goes on in the next world. */
+    @GameTest(template = EMPTY, timeoutTicks = 40)
+    public static void rigRunsEndWhenTheServerStops(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        boolean[] acted = new boolean[1];
+        var run = new RigRun("stop test").waitTicks(2).act("late", () -> acted[0] = true).start(server);
+        Testbed.onServerStopping(new ServerStoppingEvent(server));
+        helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> helper.assertTrue(run.isDone() && !acted[0], "the run went on"))
                 .thenSucceed();
     }
 
@@ -476,38 +515,5 @@ public final class SafetyTests {
                 }
             });
         }
-    }
-
-    private static void network(GameTestHelper helper) {
-        helper.setBlock(new BlockPos(0, 1, 2), AEBlocks.CREATIVE_ENERGY_CELL.block());
-        for (int x = 1; x <= 10; x++) {
-            PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, 2)), null, null,
-                    AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
-        }
-    }
-
-    private static ItemStack singularity(long freq) {
-        var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
-        singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
-        return singularity;
-    }
-
-    /** A pad on the cable at x: singularity {@code freq} (0: none), a component (null: receive-only), and maybe a creative cell. */
-    private static TeleporterPadPart pad(GameTestHelper helper, int x, long freq, ItemLike component, boolean creative) {
-        var pad = PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, 2)), Direction.UP, null,
-                ModRegistries.TELEPORTER_PAD.get());
-        if (pad == null) {
-            throw new IllegalStateException("could not place a pad at x=" + x);
-        }
-        if (freq != 0) {
-            pad.getSingularityInventory().insertItem(0, singularity(freq), false);
-        }
-        if (component != null) {
-            pad.getModeInventory().insertItem(0, new ItemStack(component), false);
-        }
-        if (creative) {
-            pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
-        }
-        return pad;
     }
 }

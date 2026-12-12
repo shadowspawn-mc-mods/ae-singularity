@@ -56,11 +56,6 @@ public final class EntityTransfer {
         SPATIAL
     }
 
-    /** Every entity a plain entity pad would send from {@code area}, with no protection checks. */
-    public static List<Entity> scan(ServerLevel level, Box area, PadSpace space) {
-        return scan(level, area, space, Kind.ENTITY, Protection.ANYWHERE);
-    }
-
     /**
      * Root entities (not passengers) touching {@code area}, an area in the pad's grid {@code space}: any part of
      * their hitbox counts, so someone pressing a plate on the pad is found though they are not yet centred. Entities
@@ -121,12 +116,6 @@ public final class EntityTransfer {
             }
         }
         return false;
-    }
-
-    /** Moves the entities with no protection checks at the destination. */
-    public static List<Entity> move(List<Entity> entities, Box src, PadSpace srcSpace, ServerLevel dstLevel,
-            Box dst, PadSpace dstSpace) {
-        return move(entities, src, srcSpace, dstLevel, dst, dstSpace, Protection.ANYWHERE);
     }
 
     /**

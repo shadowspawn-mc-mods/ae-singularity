@@ -30,6 +30,12 @@ public class PadUpgradeInventory extends AppEngInternalInventory implements IUpg
         return Config.SPEC.isLoaded() ? Config.UPGRADE_CARD_STACK.get() : 4;
     }
 
+    /** Read each time, so a config change applies to pads already placed. */
+    @Override
+    public int getSlotLimit(int slot) {
+        return cardStack();
+    }
+
     @Override
     public ItemLike getUpgradableItem() {
         return upgradable;

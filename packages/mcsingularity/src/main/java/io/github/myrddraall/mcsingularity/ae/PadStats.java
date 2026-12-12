@@ -11,14 +11,13 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
  */
 public record PadStats(double[] v) implements PacketWritable {
     // Indexes into the value array.
-    private static final int CREATIVE = 0, STORED = 1, MAX = 2, INTERNAL = 3, INTERNAL_MAX = 4,
-            INTERNAL_RATE = 5, CELLS = 6, MAX_CELLS = 7, BASE_CELLS = 8, CELL_KIND = 9, CELLS_CHARGE = 10,
-            CELLS_MAX = 11, CELL_RATE = 12, PARALLEL = 13, CELLS_RATE = 14, ACCELERATION = 15, ENERGY_CARDS = 16,
-            CAPACITY = 17, EQUAL_DISTRIBUTION = 18, SCAN_BASE = 19, SCAN = 20, SEND_BASE = 21, SEND = 22,
-            SCAN_COST = 23, SEND_COST = 24, RECEIVE_COST = 25, SCAN_COST_BASE = 26, SEND_COST_BASE = 27,
-            RECEIVE_COST_BASE = 28, SPEED_PERCENT = 29, ENERGY_PERCENT = 30, COOLDOWN_PERCENT = 31, UNIT_RATE = 32, MAX_RATE = 33,
-            AREA_DISTANCE = 34, SWAP_COST = 35, SWAP_COST_BASE = 36, SWAP = 37, SWAP_BASE = 38,
-            COUNT = 39;
+    private static final int CREATIVE = 0, STORED = 1, MAX = 2, INTERNAL = 3, INTERNAL_MAX = 4, CHARGE_RATE = 5,
+            CELLS = 6, MAX_CELLS = 7, CELLS_CHARGE = 8, CELLS_MAX = 9, PARALLEL = 10, ACCELERATION = 11,
+            ENERGY_CARDS = 12, SCAN_BASE = 13, SCAN = 14, SEND_BASE = 15, SEND = 16, SCAN_COST = 17, SEND_COST = 18,
+            RECEIVE_COST = 19, SCAN_COST_BASE = 20, SEND_COST_BASE = 21, RECEIVE_COST_BASE = 22, SPEED_PERCENT = 23,
+            ENERGY_PERCENT = 24, COOLDOWN_PERCENT = 25, UNIT_RATE = 26, MAX_RATE = 27, AREA_DISTANCE = 28,
+            SWAP_COST = 29, SWAP_COST_BASE = 30, SWAP = 31, SWAP_BASE = 32,
+            COUNT = 33;
 
     public static final PadStats EMPTY = new PadStats(new double[COUNT]);
 
@@ -63,24 +62,17 @@ public record PadStats(double[] v) implements PacketWritable {
     public boolean creative() { return v[CREATIVE] != 0; }
     public double stored() { return v[STORED]; }
     public double max() { return v[MAX]; }
+    /** The internal buffer's charge and size. */
     public double internal() { return v[INTERNAL]; }
     public double internalMax() { return v[INTERNAL_MAX]; }
-    /** AE/t the whole pad (buffer and cells together) is charging at now (0 when full). */
-    public double internalRate() { return v[INTERNAL_RATE]; }
+    /** AE/t the whole pad (buffer and cells together) is charging at now (0 when full or offline). */
+    public double chargeRate() { return v[CHARGE_RATE]; }
     public int cells() { return (int) v[CELLS]; }
     public int maxCells() { return (int) v[MAX_CELLS]; }
-    public int baseCells() { return (int) v[BASE_CELLS]; }
-    /** 0 none, 1 Energy Cell, 2 Dense Energy Cell, 3 Creative Energy Cell. */
-    public int cellKind() { return (int) v[CELL_KIND]; }
     public double cellsCharge() { return v[CELLS_CHARGE]; }
     public double cellsMax() { return v[CELLS_MAX]; }
-    /** AE/t one cell charges at (the buffer counts as one). */
-    public double cellRate() { return v[CELL_RATE]; }
     /** Cells charging at once, the buffer included. */
     public int parallel() { return (int) v[PARALLEL]; }
-    /** AE/t the cells are charging at now (0 when full). */
-    public double cellsRate() { return v[CELLS_RATE]; }
-    public double chargeRate() { return internalRate(); } // the whole pad: buffer and cells charge as one
     /** AE/t one charging stream gets: a cell's rate, or the buffer's own with no cells. */
     public double unitRate() { return v[UNIT_RATE]; }
     /** AE/t the pad charges at with the buffer and every cell charging. */
@@ -89,8 +81,6 @@ public record PadStats(double[] v) implements PacketWritable {
     public int areaDistance() { return (int) v[AREA_DISTANCE]; }
     public int accelerationCards() { return (int) v[ACCELERATION]; }
     public int energyCards() { return (int) v[ENERGY_CARDS]; }
-    public int capacityCards() { return (int) v[CAPACITY]; }
-    public int equalDistributionCards() { return (int) v[EQUAL_DISTRIBUTION]; }
     public int scanCooldownBase() { return (int) v[SCAN_BASE]; }
     public int scanCooldown() { return (int) v[SCAN]; }
     public int sendCooldownBase() { return (int) v[SEND_BASE]; }
@@ -129,19 +119,14 @@ public record PadStats(double[] v) implements PacketWritable {
 
         public Builder creative(boolean b) { return set(CREATIVE, b ? 1 : 0); }
         public Builder energy(double stored, double max) { return set(STORED, stored).set(MAX, max); }
-        public Builder internal(double charge, double max, double rate) {
-            return set(INTERNAL, charge).set(INTERNAL_MAX, max).set(INTERNAL_RATE, rate);
+        public Builder internal(double charge, double max) { return set(INTERNAL, charge).set(INTERNAL_MAX, max); }
+        public Builder chargeRate(double rate) { return set(CHARGE_RATE, rate); }
+        public Builder cells(int count, int max) { return set(CELLS, count).set(MAX_CELLS, max); }
+        public Builder cellsEnergy(double charge, double max, int parallel) {
+            return set(CELLS_CHARGE, charge).set(CELLS_MAX, max).set(PARALLEL, parallel);
         }
-        public Builder cells(int count, int max, int base, int kind) {
-            return set(CELLS, count).set(MAX_CELLS, max).set(BASE_CELLS, base).set(CELL_KIND, kind);
-        }
-        public Builder cellsEnergy(double charge, double max, double perCell, int parallel, double rate) {
-            return set(CELLS_CHARGE, charge).set(CELLS_MAX, max).set(CELL_RATE, perCell).set(PARALLEL, parallel)
-                    .set(CELLS_RATE, rate);
-        }
-        public Builder cards(int acceleration, int energy, int capacity, int equalDistribution) {
-            return set(ACCELERATION, acceleration).set(ENERGY_CARDS, energy).set(CAPACITY, capacity)
-                    .set(EQUAL_DISTRIBUTION, equalDistribution);
+        public Builder cards(int acceleration, int energy) {
+            return set(ACCELERATION, acceleration).set(ENERGY_CARDS, energy);
         }
         public Builder cooldowns(int scanBase, int scan, int sendBase, int send) {
             return set(SCAN_BASE, scanBase).set(SCAN, scan).set(SEND_BASE, sendBase).set(SEND, send);

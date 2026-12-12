@@ -9,10 +9,7 @@ import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
 
-import appeng.api.config.Actionable;
-import appeng.api.config.PowerMultiplier;
 import appeng.api.ids.AEComponents;
-import appeng.api.implementations.items.IAEItemPowerStorage;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridNodeListener;
@@ -87,8 +84,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     /** Replaces AE2's upgrade inventory (see {@link #getUpgrades()}): cards stack in a slot. */
     private final PadUpgradeInventory padUpgrades;
 
+    /** The buffer and the energy slot's cells, charged and drained as one pool. */
+    private final PadEnergy energy = new PadEnergy(energyInv,
+            () -> getUpgrades().getInstalledUpgrades(AEItems.EQUAL_DISTRIBUTION_CARD));
+
     // Persisted
-    private double internalCharge;
     private SendMode sendMode = SendMode.IGNORE;
     private ReceiveMode receiveMode = ReceiveMode.IGNORE;
     private int cooldown;
@@ -117,6 +117,8 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private int flashes;
     /** How long the last flash fades, in ticks. */
     private int flashFade = 1;
+    /** Times the pad has sent its state to clients (not saved); see {@link #getClientUpdates()}. */
+    private int clientUpdates;
     /** Client only: the last flash count seen (-1: none yet), when its flash started and how long it fades. */
     private int clientFlashes = -1;
     private long flashStart;
@@ -162,9 +164,15 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     UUID ensureEndId() {
         if (endId == null) {
-            endId = UUID.randomUUID();
-            markForSave();
+            renewEndId();
         }
+        return endId;
+    }
+
+    /** Makes this pad a new end of its pair: for a copy, whose NBT brought the original's id along. */
+    UUID renewEndId() {
+        endId = UUID.randomUUID();
+        markForSave();
         return endId;
     }
 
@@ -445,8 +453,19 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         flashes++;
         flashFade = Math.max(1, fadeTicks);
         if (getHost() != null) {
-            getHost().markForUpdate();
+            pushToClients();
         }
+    }
+
+    /** Sends the pad's state (lights, glow, outline) to clients again; the host must be set. */
+    private void pushToClients() {
+        clientUpdates++;
+        getHost().markForUpdate();
+    }
+
+    /** How many times the pad has sent its state to clients (not saved). For tests: it should only when it changed. */
+    public int getClientUpdates() {
+        return clientUpdates;
     }
 
     public int getCooldown() {
@@ -473,7 +492,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         boolean relight = (status == PadStatus.LINKED) != (this.status == PadStatus.LINKED);
         this.status = status;
         if (relight && !isClientSide() && getHost() != null) {
-            getHost().markForUpdate(); // the "linked" lights
+            pushToClients(); // the "linked" lights
         }
         this.statusDetail = detail;
         if (status != PadStatus.LINKED && status != PadStatus.NO_LINK_MODE && status != PadStatus.INTERFERENCE) {
@@ -495,99 +514,28 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         this.partner = partner;
     }
 
-    // ---- Energy --------------------------------------------------------------------------------
-
-    private boolean hasCreativeCell() {
-        return AEBlocks.CREATIVE_ENERGY_CELL.is(energyInv.getStackInSlot(0));
-    }
-
-    /** The internal buffer is one more cell of the inserted kind; with no cells it has its own size. */
-    private double internalMax() {
-        var stack = energyInv.getStackInSlot(0);
-        return stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty() && !hasCreativeCell()
-                ? ps.getAEMaxPower(stack) : Config.INTERNAL_BUFFER.get();
-    }
-
-    // A stack of cells shares one charge value (they only stack at the same charge), so each AE2
-    // call below works per cell and the totals are scaled by the stack size.
-
-    private double externalCharge() {
-        var stack = energyInv.getStackInSlot(0);
-        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAECurrentPower(stack) * stack.getCount() : 0;
-    }
-
-    private double externalMax() {
-        var stack = energyInv.getStackInSlot(0);
-        return stack.getItem() instanceof IAEItemPowerStorage ps ? ps.getAEMaxPower(stack) * stack.getCount() : 0;
-    }
+    // ---- Energy (see PadEnergy) ---------------------------------------------------------------
 
     public double getStoredEnergy() {
-        return hasCreativeCell() ? Double.MAX_VALUE : internalCharge + externalCharge();
+        return energy.stored();
     }
 
     public double getMaxEnergy() {
-        return hasCreativeCell() ? Double.MAX_VALUE : internalMax() + externalMax();
+        return energy.max();
     }
 
     public boolean canPay(long cost) {
-        return hasCreativeCell() || getStoredEnergy() >= cost;
+        return energy.canPay(cost);
     }
 
     /** Takes {@code cost} from the buffer and the cells in proportion to what each holds, so they drain evenly. */
     public void pay(long cost) {
-        if (hasCreativeCell() || cost <= 0) {
+        if (cost <= 0 || energy.hasCreativeCell()) {
             return;
         }
-        double stored = getStoredEnergy();
-        double remaining = cost;
-        var stack = energyInv.getStackInSlot(0);
-        if (stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty() && stored > 0) {
-            int cells = stack.getCount();
-            double fromCells = cost * externalCharge() / stored;
-            remaining -= ps.extractAEPower(stack, fromCells / cells, Actionable.MODULATE) * cells;
-        }
-        if (remaining > 0) {
-            double fromBuffer = Math.min(remaining, internalCharge);
-            internalCharge -= fromBuffer;
-            remaining -= fromBuffer;
-        }
-        if (remaining > 0 && stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
-            ps.extractAEPower(stack, remaining / stack.getCount(), Actionable.MODULATE); // rounding
-        }
+        energy.pay(cost);
         markForSave();
         wakeUp();
-    }
-
-    /** AE per tick one inserted cell charges at (AE2's own rates), or 0 with no cells. */
-    private double cellRate() {
-        var stack = energyInv.getStackInSlot(0);
-        if (AEBlocks.DENSE_ENERGY_CELL.is(stack)) {
-            return Config.DENSE_ENERGY_CELL_CHARGE_RATE.get();
-        }
-        if (AEBlocks.ENERGY_CELL.is(stack)) {
-            return Config.ENERGY_CELL_CHARGE_RATE.get();
-        }
-        return 0;
-    }
-
-    /** One cell's rate: the inserted cells' rate, or the buffer's own rate with no cells. */
-    private double unitRate() {
-        double cell = cellRate();
-        return cell > 0 ? cell : Config.CHARGE_RATE.get();
-    }
-
-    /**
-     * How many cells charge at once, the buffer counting as one: one by default, and each Equal
-     * Distribution Card adds one more.
-     */
-    private int chargingCells() {
-        int cells = hasCreativeCell() ? 0 : energyInv.getStackInSlot(0).getCount();
-        return LinkRules.parallelCells(1 + cells, getUpgrades().getInstalledUpgrades(AEItems.EQUAL_DISTRIBUTION_CARD));
-    }
-
-    /** AE per tick the buffer and the cells draw together while not full. */
-    private double maxChargeRate() {
-        return unitRate() * chargingCells();
     }
 
     /**
@@ -596,28 +544,12 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
      */
     public PadStats getStats(@Nullable TeleporterPadPart partner) {
         var b = PadStats.builder();
-        boolean creative = hasCreativeCell();
-        boolean online = isOnline();
-        var stack = energyInv.getStackInSlot(0);
-        int kind = AEBlocks.CREATIVE_ENERGY_CELL.is(stack) ? 3 : AEBlocks.DENSE_ENERGY_CELL.is(stack) ? 2
-                : AEBlocks.ENERGY_CELL.is(stack) ? 1 : 0;
-        var upgrades = getUpgrades();
+        energy.addTo(b, isOnline());
         int accel = getAccelerationCards();
         int energyCards = getEnergyCards();
-        int capacity = upgrades.getInstalledUpgrades(AEItems.CAPACITY_CARD);
-        int equal = upgrades.getInstalledUpgrades(AEItems.EQUAL_DISTRIBUTION_CARD);
-        int cells = creative ? 0 : stack.getCount();
-
-        b.creative(creative).energy(getStoredEnergy(), getMaxEnergy());
-        b.internal(creative ? 0 : internalCharge, internalMax(), creative || !online ? 0 : getChargeRate());
-        b.cells(cells, getMaxEnergyCells(), Config.SPEC.isLoaded() ? Config.BASE_ENERGY_CELLS.get() : 1, kind);
-        b.cellsEnergy(creative ? 0 : externalCharge(), creative ? 0 : externalMax(), unitRate(),
-                creative ? 0 : chargingCells(), 0);
-        b.cards(accel, energyCards, capacity, equal);
+        b.cells(energy.cells(), getMaxEnergyCells());
+        b.cards(accel, energyCards);
         b.area(getAreaDistance());
-        if (!creative) {
-            b.rates(unitRate(), maxChargeRate());
-        }
 
         if (Config.SPEC.isLoaded()) {
             int scan = Config.SCAN_COOLDOWN.get();
@@ -648,61 +580,31 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /** AE drawn from the grid per tick while charging: the internal buffer and the cells, if not full. */
     public double getChargeRate() {
-        if (hasCreativeCell()) {
-            return 0;
-        }
-        return isFull() ? 0 : maxChargeRate();
+        return energy.chargeRate();
     }
 
     public boolean isCharging() {
-        return isOnline() && !isFull();
-    }
-
-    private boolean isFull() {
-        return hasCreativeCell() || (internalCharge >= internalMax() && externalCharge() >= externalMax());
+        return isOnline() && !energy.isFull();
     }
 
     private void wakeUp() {
         getMainNode().ifPresent((grid, node) -> grid.getTickManager().wakeDevice(node));
     }
 
-
     @Override
     public TickingRequest getTickingRequest(IGridNode node) {
-        return new TickingRequest(1, 20, isFull());
+        return new TickingRequest(1, 20, energy.isFull());
     }
 
     @Override
     public TickRateModulation tickingRequest(IGridNode node, int ticksSinceLastCall) {
-        if (!isOnline() || isFull()) {
-            return TickRateModulation.SLEEP;
-        }
         var grid = node.getGrid();
-        if (grid == null) {
+        if (!isOnline() || energy.isFull() || grid == null) {
             return TickRateModulation.SLEEP;
         }
-        var energy = grid.getEnergyService();
-
-        // Buffer and cells charge as one pool, each share in proportion to its room, so they fill evenly.
-        double roomInternal = Math.max(0, internalMax() - internalCharge);
-        double roomCells = Math.max(0, externalMax() - externalCharge());
-        double want = Math.min(maxChargeRate() * ticksSinceLastCall, roomInternal + roomCells);
-        if (want > 0) {
-            double got = energy.extractAEPower(want, Actionable.MODULATE, PowerMultiplier.CONFIG);
-            double toInternal = Math.min(roomInternal, got * roomInternal / (roomInternal + roomCells));
-            internalCharge += toInternal;
-            double leftover = got - toInternal;
-            var stack = energyInv.getStackInSlot(0);
-            if (leftover > 0 && stack.getItem() instanceof IAEItemPowerStorage ps && !stack.isEmpty()) {
-                int cells = stack.getCount();
-                leftover = ps.injectAEPower(stack, leftover / cells, Actionable.MODULATE) * cells;
-            }
-            if (leftover > 0) {
-                energy.injectPower(leftover, Actionable.MODULATE); // rounding: give it back
-            }
-        }
+        energy.charge(grid.getEnergyService(), ticksSinceLastCall);
         markForSave();
-        return isFull() ? TickRateModulation.SLEEP : TickRateModulation.URGENT;
+        return energy.isFull() ? TickRateModulation.SLEEP : TickRateModulation.URGENT;
     }
 
     @Override
@@ -742,8 +644,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
                 SingularityRegistry.record(this);
             }
         } else if (inv == energyInv) {
-            // The buffer is sized like the inserted cell, so taking cells out can shrink it.
-            internalCharge = Math.min(internalCharge, internalMax());
+            energy.cellsChanged();
             markForSave();
             wakeUp();
         } else if (inv == padUpgrades) {
@@ -836,9 +737,9 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         modeInv.readFromNBT(data, "mode", registries);
         updateCellLimit();
         energyInv.readFromNBT(data, "energy", registries);
-        internalCharge = data.getDouble("internalCharge");
-        sendMode = readEnum(SendMode.class, data.getString("sendMode"), SendMode.IGNORE);
-        receiveMode = readEnum(ReceiveMode.class, data.getString("receiveMode"), ReceiveMode.IGNORE);
+        energy.readFromNBT(data);
+        sendMode = PadSettings.parseEnum(SendMode.class, data.getString("sendMode"), SendMode.IGNORE);
+        receiveMode = PadSettings.parseEnum(ReceiveMode.class, data.getString("receiveMode"), ReceiveMode.IGNORE);
         cooldown = data.getInt("cooldown");
         cooldownBase = data.getInt("cooldownBase");
         cooldownMax = Math.max(1, data.contains("cooldownMax") ? data.getInt("cooldownMax") : cooldown);
@@ -856,7 +757,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         singularityInv.writeToNBT(data, "singularity", registries);
         modeInv.writeToNBT(data, "mode", registries);
         energyInv.writeToNBT(data, "energy", registries);
-        data.putDouble("internalCharge", internalCharge);
+        energy.writeToNBT(data);
         data.putString("sendMode", sendMode.name());
         data.putString("receiveMode", receiveMode.name());
         data.putInt("cooldown", cooldown);
@@ -896,7 +797,7 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         int packed = outlineShown() ? (getActiveRange() << 16) | (getRange() << 8) | (getAreaDistance() << 1) | 1 : 0;
         if (packed != syncedOutline) {
             syncedOutline = packed;
-            getHost().markForUpdate();
+            pushToClients();
         }
     }
 
@@ -987,14 +888,6 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         super.removeFromWorld();
     }
 
-    private static <E extends Enum<E>> E readEnum(Class<E> type, String name, E fallback) {
-        try {
-            return Enum.valueOf(type, name);
-        } catch (IllegalArgumentException e) {
-            return fallback;
-        }
-    }
-
     // ---- Memory Card ---------------------------------------------------------------------------
 
     @Override
@@ -1040,11 +933,15 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     /**
      * Makes the slot hold {@code wanted} (or nothing), like AE2 does for upgrade cards. In creative
      * the item is created; in survival it is taken from the player's inventory, and the item it
-     * replaces goes back to the player. If the player has no matching item, the slot is unchanged.
+     * replaces goes back to the player. If the player has no matching item, or the slot would not take it (a card
+     * edited to name some other item), the slot is unchanged.
      */
     private static void restoreSlot(InternalInventory inv, Optional<Item> wanted, Player player) {
         var current = inv.getStackInSlot(0);
         if (wanted.isEmpty() ? current.isEmpty() : current.is(wanted.get())) {
+            return;
+        }
+        if (wanted.isPresent() && !inv.isItemValid(0, new ItemStack(wanted.get()))) {
             return;
         }
         ItemStack replacement = ItemStack.EMPTY;
@@ -1070,7 +967,10 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
             player.getInventory().placeItemBackInInventory(removed);
         }
         if (!replacement.isEmpty()) {
-            inv.insertItem(0, replacement, false);
+            var rest = inv.insertItem(0, replacement, false);
+            if (!rest.isEmpty() && !player.getAbilities().instabuild) {
+                player.getInventory().placeItemBackInInventory(rest);
+            }
         }
     }
 

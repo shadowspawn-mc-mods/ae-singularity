@@ -1,9 +1,13 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
-import appeng.api.ids.AEComponents;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.network;
+
+import io.github.myrddraall.mcsingularity.core.PadActivity;
+import io.github.myrddraall.mcsingularity.core.ReceiveMode;
+import io.github.myrddraall.mcsingularity.core.SendMode;
+import net.minecraft.world.level.ChunkPos;
 import appeng.api.parts.PartHelper;
 import appeng.api.util.AEColor;
-import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
 import io.github.myrddraall.mcsingularity.MCSingularity;
@@ -141,24 +145,91 @@ public final class SingularityTests {
 
     // ---- helpers -------------------------------------------------------------------------------
 
-    /** A creative energy cell at x=0 and cable along x=1..length, at the given z. */
-    private static void network(GameTestHelper helper, int z, int length) {
-        helper.setBlock(new BlockPos(0, 1, z), AEBlocks.CREATIVE_ENERGY_CELL.block());
-        for (int x = 1; x <= length; x++) {
-            PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, z)), null, null,
-                    AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+    /**
+     * Everything a pad saves comes back when it is moved the way Create moves it, in one tick: modes, cards, cooldown,
+     * latched pulses, the area outline, the internal charge, and its end of the pair.
+     */
+    @GameTest(template = EMPTY, timeoutTicks = 200)
+    public static void aMovedPadKeepsEverythingItSaves(GameTestHelper helper) {
+        network(helper, 2, 10);
+        var pad = pad(helper, 2, 2, 906L);
+        pad.getModeInventory().insertItem(0, new ItemStack(ModRegistries.ENTITY_COMPONENT_1K.get()), false);
+        pad.getUpgrades().addItems(AEItems.REDSTONE_CARD.stack());
+        pad.getUpgrades().addItems(AEItems.SPEED_CARD.stack(2));
+        while (pad.getSendMode() != SendMode.SCAN_ON_PULSE) {
+            pad.cycleSendMode();
         }
+        while (pad.getReceiveMode() != ReceiveMode.PULSE) {
+            pad.cycleReceiveMode();
+        }
+        pad.toggleShowArea();
+        helper.setBlock(new BlockPos(2, 1, 3), Blocks.REDSTONE_BLOCK);
+        helper.setBlock(new BlockPos(6, 1, 7), Blocks.REDSTONE_BLOCK); // the same signal at the new spot
+        var from = helper.absolutePos(new BlockPos(2, 1, 2));
+        var to = helper.absolutePos(new BlockPos(6, 1, 6)); // off the network
+        var level = helper.getLevel();
+        CompoundTag[] saved = new CompoundTag[1];
+        TeleporterPadPart[] moved = new TeleporterPadPart[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(pad.getStoredEnergy() > 0, "no internal charge yet");
+                    helper.assertTrue(pad.getSendActivity() == PadActivity.ACTIVE, "send " + pad.getSendActivity());
+                    helper.assertTrue(pad.getReceiveActivity() == PadActivity.PULSE_READY,
+                            "receive " + pad.getReceiveActivity());
+                })
+                .thenExecute(() -> {
+                    pad.startCooldown(100);
+                    saved[0] = new CompoundTag();
+                    pad.writeToNBT(saved[0], level.registryAccess());
+                    var state = level.getBlockState(from);
+                    var tag = level.getBlockEntity(from).saveWithFullMetadata(level.registryAccess());
+                    level.removeBlockEntity(from);
+                    level.setBlock(from, Blocks.AIR.defaultBlockState(), 2 | 16 | 32 | 64);
+                    level.setBlock(to, state, 3 | 64);
+                    tag.putInt("x", to.getX());
+                    tag.putInt("y", to.getY());
+                    tag.putInt("z", to.getZ());
+                    level.getBlockEntity(to).loadWithComponents(tag, level.registryAccess());
+                    moved[0] = Rig.padAt(helper, new BlockPos(6, 1, 6), Direction.UP);
+                    helper.assertTrue(moved[0] != null, "no pad after the move");
+                    var now = new CompoundTag();
+                    moved[0].writeToNBT(now, level.registryAccess());
+                    helper.assertTrue(now.equals(saved[0]), "saved " + saved[0] + "\nafter the move " + now);
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertTrue(saved[0].getUUID("endId").equals(moved[0].getEndId()),
+                            "a move made a new end: " + moved[0].getEndId());
+                    helper.assertTrue(SingularityRegistry.endCount(level.getServer(), 906L) == 1,
+                            "ends " + SingularityRegistry.endCount(level.getServer(), 906L));
+                })
+                .thenSucceed();
     }
 
+    /** A partner whose chunk unloads shows as unloaded, not missing or off the network. */
+    @GameTest(template = EMPTY, timeoutTicks = 600)
+    public static void partnerInAnUnloadedChunkIsUnloaded(GameTestHelper helper) {
+        network(helper, 2, 4);
+        var a = pad(helper, 2, 2, 907L);
+        var level = helper.getLevel();
+        var far = helper.absolutePos(new BlockPos(2, 2, 2)).offset(4096, 0, 4096);
+        var chunk = new ChunkPos(far);
+        helper.startSequence()
+                .thenExecute(() -> {
+                    level.setChunkForced(chunk.x, chunk.z, true);
+                    level.setBlockAndUpdate(far.below(), Blocks.STONE.defaultBlockState());
+                    Rig.pad(level, far, 907L, null, false);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.PARTNER_OFF_NETWORK,
+                        "while loaded: " + a.getStatus()))
+                .thenExecute(() -> level.setChunkForced(chunk.x, chunk.z, false))
+                .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.PARTNER_UNLOADED,
+                        "after unloading: " + a.getStatus()))
+                .thenSucceed();
+    }
+
+    /** A pad on the cable at (x, z), holding singularity {@code freq}. */
     private static TeleporterPadPart pad(GameTestHelper helper, int x, int z, long freq) {
-        var pad = PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, z)), Direction.UP,
-                null, ModRegistries.TELEPORTER_PAD.get());
-        if (pad == null) {
-            throw new IllegalStateException("could not place pad at " + x + ", " + z);
-        }
-        var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
-        singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
-        pad.getSingularityInventory().insertItem(0, singularity, false);
-        return pad;
+        return Rig.pad(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, z)), freq, null, false);
     }
 }

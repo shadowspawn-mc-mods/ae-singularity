@@ -1,19 +1,20 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
+import static io.github.myrddraall.mcsingularity.gametest.Rig.fill;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.network;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.pad;
+import static io.github.myrddraall.mcsingularity.gametest.Rig.padAt;
+
 import java.util.List;
 
-import appeng.api.ids.AEComponents;
-import appeng.api.parts.IPartHost;
 import appeng.api.parts.PartHelper;
 import appeng.api.util.AEColor;
-import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
-import appeng.core.definitions.ItemDefinition;
 import io.github.myrddraall.mcsingularity.MCSingularity;
-import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
+import io.github.myrddraall.mcsingularity.transfer.Protection;
 import io.github.myrddraall.mcsingularity.transfer.SpatialSwap;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import net.minecraft.core.BlockPos;
@@ -52,8 +53,8 @@ public final class SpatialTests {
         helper.setBlock(ABOVE_A, Blocks.STONE);
         helper.setBlock(ABOVE_B, Blocks.CHEST);
         ((ChestBlockEntity) helper.getBlockEntity(ABOVE_B)).setItem(0, new ItemStack(Items.DIAMOND, 5));
-        pad(helper, 2, 1001L, AEItems.SPATIAL_2_CELL_COMPONENT);
-        pad(helper, 8, 1001L, AEItems.SPATIAL_2_CELL_COMPONENT);
+        pad(helper, 2, 1001L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
+        pad(helper, 8, 1001L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
 
         helper.succeedWhen(() -> {
             helper.assertBlockPresent(Blocks.CHEST, ABOVE_A);
@@ -72,8 +73,8 @@ public final class SpatialTests {
         network(helper);
         helper.setBlock(ABOVE_A, Blocks.BEDROCK);
         helper.setBlock(ABOVE_B, Blocks.STONE);
-        var a = pad(helper, 2, 1002L, AEItems.SPATIAL_2_CELL_COMPONENT);
-        pad(helper, 8, 1002L, AEItems.SPATIAL_2_CELL_COMPONENT);
+        var a = pad(helper, 2, 1002L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
+        pad(helper, 8, 1002L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
 
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(a.getCooldown() > 0, "no swap yet"))
@@ -90,8 +91,8 @@ public final class SpatialTests {
         network(helper);
         helper.spawnWithNoFreeWill(EntityType.PIG, ABOVE_A);
         helper.spawnWithNoFreeWill(EntityType.COW, ABOVE_B);
-        pad(helper, 2, 1003L, AEItems.SPATIAL_2_CELL_COMPONENT);
-        pad(helper, 8, 1003L, AEItems.SPATIAL_2_CELL_COMPONENT);
+        pad(helper, 2, 1003L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
+        pad(helper, 8, 1003L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
 
         helper.succeedWhen(() -> {
             helper.assertEntityPresent(EntityType.COW, ABOVE_A);
@@ -106,8 +107,8 @@ public final class SpatialTests {
         helper.setBlock(new BlockPos(1, 2, 1), Blocks.GLASS);
         helper.setBlock(new BlockPos(3, 4, 3), Blocks.STONE);
         helper.setBlock(new BlockPos(8, 3, 2), Blocks.OAK_PLANKS);
-        pad(helper, 2, 1004L, AEItems.SPATIAL_16_CELL_COMPONENT);
-        pad(helper, 8, 1004L, AEItems.SPATIAL_16_CELL_COMPONENT);
+        pad(helper, 2, 1004L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
+        pad(helper, 8, 1004L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
 
         helper.succeedWhen(() -> {
             helper.assertBlockPresent(Blocks.GLASS, new BlockPos(7, 2, 1));
@@ -124,8 +125,8 @@ public final class SpatialTests {
         network(helper);
         helper.setBlock(ABOVE_A, Blocks.STONE);
         helper.setBlock(new BlockPos(1, 2, 1), Blocks.GLASS); // inside A's 3x3x3, outside the 1x1x1
-        var a = pad(helper, 2, 1005L, AEItems.SPATIAL_16_CELL_COMPONENT);
-        pad(helper, 8, 1005L, AEItems.SPATIAL_2_CELL_COMPONENT);
+        var a = pad(helper, 2, 1005L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
+        pad(helper, 8, 1005L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
 
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertBlockPresent(Blocks.STONE, ABOVE_B))
@@ -143,13 +144,13 @@ public final class SpatialTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void otherPadsMoveWithTheArea(GameTestHelper helper) {
         network(helper);
-        loosePad(helper, ABOVE_A, 1007L);
-        pad(helper, 2, 1006L, AEItems.SPATIAL_2_CELL_COMPONENT);
-        pad(helper, 8, 1006L, AEItems.SPATIAL_2_CELL_COMPONENT);
+        pad(helper.getLevel(), helper.absolutePos(ABOVE_A), 1007L, null, false);
+        pad(helper, 2, 1006L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
+        pad(helper, 8, 1006L, AEItems.SPATIAL_2_CELL_COMPONENT, true);
 
         helper.succeedWhen(() -> {
-            helper.assertTrue(padAt(helper, ABOVE_A) == null, "a pad is still at A");
-            var moved = padAt(helper, ABOVE_B);
+            helper.assertTrue(padAt(helper, ABOVE_A, Direction.UP) == null, "a pad is still at A");
+            var moved = padAt(helper, ABOVE_B, Direction.UP);
             helper.assertTrue(moved != null && moved.getFrequency() == 1007L, "no pad with its singularity at B");
             helper.assertItemEntityNotPresent(AEItems.QUANTUM_ENTANGLED_SINGULARITY.asItem());
             helper.assertItemEntityNotPresent(ModRegistries.TELEPORTER_PAD.get());
@@ -168,9 +169,9 @@ public final class SpatialTests {
                 AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
         var b = PartHelper.setPart(level, helper.absolutePos(new BlockPos(3, 3, 2)), Direction.EAST, null,
                 ModRegistries.TELEPORTER_PAD.get());
-        fill(b, 1008L, AEItems.SPATIAL_16_CELL_COMPONENT);
+        fill(b, 1008L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
         helper.setBlock(new BlockPos(1, 2, 1), Blocks.GLASS);
-        var a = pad(helper, 2, 1008L, AEItems.SPATIAL_16_CELL_COMPONENT);
+        var a = pad(helper, 2, 1008L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
 
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.INTERFERENCE
@@ -193,8 +194,8 @@ public final class SpatialTests {
     @GameTest(template = EMPTY, timeoutTicks = 100)
     public static void overlappingAreasAreBlocked(GameTestHelper helper) {
         network(helper);
-        var a = pad(helper, 2, 1009L, AEItems.SPATIAL_16_CELL_COMPONENT);
-        var b = pad(helper, 4, 1009L, AEItems.SPATIAL_16_CELL_COMPONENT);
+        var a = pad(helper, 2, 1009L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
+        var b = pad(helper, 4, 1009L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
         helper.succeedWhen(() -> {
             helper.assertTrue(a.getStatus() == PadStatus.INTERFERENCE && b.getStatus() == PadStatus.INTERFERENCE,
                     "statuses " + a.getStatus() + ", " + b.getStatus());
@@ -203,8 +204,6 @@ public final class SpatialTests {
                     "causes " + a.getStatusDetail() + ", " + b.getStatusDetail());
         });
     }
-
-    // ---- helpers -------------------------------------------------------------------------------
 
     /**
      * Ship reach, without Sable: every cell of a 2x2x2 cube on side A finds the same block (as cells of a tilted cube
@@ -226,8 +225,8 @@ public final class SpatialTests {
             }
         }
         var minA = helper.absolutePos(new BlockPos(1, 5, 1));
-        SpatialSwap.swap(level, minA, PadSpace.WORLD, cell -> cell.getY() == minA.getY() + 1 ? kept : target, level,
-                minB, PadSpace.WORLD, SpatialSwap.OWN_GRID, 2, List.of(new SpatialSwap.Slot(level, kept)));
+        SpatialSwap.swap(level, minA, PadSpace.WORLD, cell -> cell.getY() == minA.getY() + 1 ? kept : target,
+                Protection.ANYWHERE, level, minB, PadSpace.WORLD, SpatialSwap.OWN_GRID, Protection.ANYWHERE, 2, List.of(new SpatialSwap.Slot(level, kept)));
 
         int gold = 0;
         int hay = 0;
@@ -246,52 +245,53 @@ public final class SpatialTests {
         helper.succeed();
     }
 
-    private static void network(GameTestHelper helper) {
-        helper.setBlock(new BlockPos(0, 1, 2), AEBlocks.CREATIVE_ENERGY_CELL.block());
-        for (int x = 1; x <= 10; x++) {
-            PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, 2)), null, null,
-                    AEParts.GLASS_CABLE.item(AEColor.TRANSPARENT));
+    /** Blocked pads say so once: they do not resend their lights to clients every tick. */
+    @GameTest(template = EMPTY, timeoutTicks = 100)
+    public static void blockedPadsStayQuiet(GameTestHelper helper) {
+        network(helper);
+        var a = pad(helper, 2, 1010L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
+        var b = pad(helper, 4, 1010L, AEItems.SPATIAL_16_CELL_COMPONENT, true);
+        int[] before = new int[2];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(a.getStatus() == PadStatus.INTERFERENCE
+                        && b.getStatus() == PadStatus.INTERFERENCE, "statuses " + a.getStatus() + ", " + b.getStatus()))
+                .thenExecute(() -> {
+                    before[0] = a.getClientUpdates();
+                    before[1] = b.getClientUpdates();
+                })
+                .thenIdle(20)
+                .thenExecute(() -> helper.assertTrue(a.getClientUpdates() == before[0]
+                        && b.getClientUpdates() == before[1], "updates in 20 ticks: "
+                        + (a.getClientUpdates() - before[0]) + ", " + (b.getClientUpdates() - before[1])))
+                .thenSucceed();
+    }
+
+    /** Stand-ins for Create's contraption entities: one with its controller, one whose field is gone. */
+    private static class ControlledContraption {
+        @SuppressWarnings("unused") // read by reflection
+        private final BlockPos controllerPos;
+
+        ControlledContraption(BlockPos controllerPos) {
+            this.controllerPos = controllerPos;
         }
     }
 
-    /** A pad on its own cable bus at {@code pos}, facing up, holding a singularity but on no network. */
-    private static TeleporterPadPart loosePad(GameTestHelper helper, BlockPos pos, long freq) {
-        var pad = PartHelper.setPart(helper.getLevel(), helper.absolutePos(pos), Direction.UP, null,
-                ModRegistries.TELEPORTER_PAD.get());
-        if (pad == null) {
-            throw new IllegalStateException("could not place pad at " + pos);
+    private static final class Bearing extends ControlledContraption {
+        Bearing(BlockPos controllerPos) {
+            super(controllerPos);
         }
-        var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
-        singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
-        pad.getSingularityInventory().insertItem(0, singularity, false);
-        return pad;
     }
 
-    private static TeleporterPadPart padAt(GameTestHelper helper, BlockPos pos) {
-        return padAt(helper, pos, Direction.UP);
+    private static final class ControlledContraptionEntity {
     }
 
-    private static TeleporterPadPart padAt(GameTestHelper helper, BlockPos pos, Direction side) {
-        return helper.getLevel().getBlockEntity(helper.absolutePos(pos)) instanceof IPartHost host
-                && host.getPart(side) instanceof TeleporterPadPart pad ? pad : null;
-    }
-
-    private static TeleporterPadPart pad(GameTestHelper helper, int x, long freq, ItemDefinition<?> component) {
-        var pad = PartHelper.setPart(helper.getLevel(), helper.absolutePos(new BlockPos(x, 1, 2)), Direction.UP,
-                null, ModRegistries.TELEPORTER_PAD.get());
-        fill(pad, freq, component);
-        return pad;
-    }
-
-    /** Gives a pad its singularity, mode component and a creative energy cell. */
-    private static void fill(TeleporterPadPart pad, long freq, ItemDefinition<?> component) {
-        if (pad == null) {
-            throw new IllegalStateException("could not place pad");
-        }
-        var singularity = AEItems.QUANTUM_ENTANGLED_SINGULARITY.stack();
-        singularity.set(AEComponents.ENTANGLED_SINGULARITY_ID, freq);
-        pad.getSingularityInventory().insertItem(0, singularity, false);
-        pad.getModeInventory().insertItem(0, component.stack(), false);
-        pad.getEnergyInventory().insertItem(0, AEBlocks.CREATIVE_ENERGY_CELL.stack(), false);
+    /** A contraption's controller is found in a superclass's field; without the field there is none. */
+    @GameTest(template = EMPTY)
+    public static void contraptionControllersAreFoundByReflection(GameTestHelper helper) {
+        var pos = new BlockPos(1, 2, 3);
+        helper.assertTrue(pos.equals(SpatialSwap.controllerPos(new Bearing(pos))), "controller not found");
+        helper.assertTrue(SpatialSwap.controllerPos(new ControlledContraptionEntity()) == null,
+                "a controller without the field");
+        helper.succeed();
     }
 }

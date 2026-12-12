@@ -118,6 +118,13 @@ public final class RigRun {
         ACTIVE.remove(this);
     }
 
+    /** Stops every run: the server is stopping, and a run must not carry over into the next world. */
+    public static void cancelAll() {
+        for (var run : List.copyOf(ACTIVE)) {
+            run.cancel();
+        }
+    }
+
     private static void onTick(ServerTickEvent.Post event) {
         for (var run : List.copyOf(ACTIVE)) {
             if (run.tick(event.getServer())) {
