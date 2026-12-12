@@ -1,4 +1,4 @@
-# MC Singularity: Plan
+# AE Singularity: Plan
 
 AE2 addon for **NeoForge, Minecraft 1.21.1** (AE2 19.2.x).
 A rebuild of the teleporter pad from [mc-ae-quantum](https://github.com/myrddraall/mc-ae-quantum).
@@ -79,8 +79,8 @@ Problems in the old code to avoid:
 ## Architecture
 
 ```
-src/main/java/io/github/myrddraall/mcsingularity   # the published mod
-├── MCSingularity, Config
+src/main/java/io/github/myrddraall/aesingularity   # the published mod
+├── AESingularity, Config
 ├── core/                  # no NeoForge or AE2 imports (Minecraft's Vec3, AABB, Direction are fine); unit tested
 │   ├── LinkRules          # link-mode resolution, costs, cooldowns
 │   ├── LinkMode, PadMode, PadStatus, PadActivity, SendMode, ReceiveMode
@@ -166,13 +166,13 @@ Tracking where each singularity is breaks into three parts.
 - Used for:
   - showing where the partner is when it is not linked
   - catching a third pad with the same `freq`
-  - a debug command `/mcsingularity singularities [near|all|<freq>]`
+  - a debug command `/ae_singularity singularities [near|all|<freq>]`
 - It is **not** the source of truth for links. The live grid membership is.
 
 ## Phases
 
 **Phase 0: Scaffold** ✅
-- pnpm workspace on cpdevtools/git-flow; the mod is in `packages/mcsingularity`
+- pnpm workspace on cpdevtools/git-flow; the mod is in `packages/ae-singularity`
 - NeoForge 1.21.1 MDK with ModDevGradle and Java 21
 - AE2 19.2.20 dependency, mod metadata, server config
 - Builds with `./gradlew build`
@@ -234,7 +234,7 @@ Phase 1 status (branch `feature/phase-1-pad`): **done**, merged in #3.
   - sickness
 - [x] Dev:
   - `./gradlew runClient -PquickPlay="New World"` joins a world on launch
-  - `dev/Testbed` builds versioned test rigs into the dev world (lanes from 16, 16; `/mcsdev testbed tp | rebuild [name]`)
+  - `dev/Testbed` builds versioned test rigs into the dev world (lanes from 16, 16; `/aesdev testbed tp | rebuild [name]`)
 - [x] Hand tested in the dev client
 - Changes from the old mod:
   - the cooldown applies the per-card reduction once (the old formula multiplied it by range³)
@@ -293,7 +293,7 @@ Status:
 - [x] Telling the ways a pad leaves apart, one tick later: its chunk unloaded (still placed there), its singularity dropped as an item or was taken out (the end is gone), or neither: the block is gone, so a contraption took it (in transit). Create removes the block entity before the block, so AE2 drops nothing.
 - [x] Statuses: "No partner", "Off network" (another grid), "Unloaded" (its chunk) and "In transit". The link tooltip shows where the partner is, or was last.
 - [x] A third pad with the pair anywhere, on any grid, puts all of them in `ERROR_FULL`.
-- [x] Debug command `/mcsingularity singularities [id]`
+- [x] Debug command `/ae_singularity singularities [id]`
 - [x] GameTests (36): a pad moved the way Create does it re-links and its record moves; breaking a pad leaves the partner missing; a partner on another grid is off the network; a copy on another grid is `ERROR_FULL`. GameTests now start from a fresh world each run (`run-gametest/`), so saved data never carries over.
 - [x] Testbed rig "contraption" (needs Create): pad B on a Create piston beside a cable column, so it is on the grid at both stops. A lever on the gearshift reverses it. In the dev client the registry followed it: in transit, then placed 3 blocks up.
 - [x] Hand tested in the dev client: the piston rig re-links at both stops
@@ -301,14 +301,14 @@ Status:
 **Phase 5: Spatial mode (v1 scope)**
 - When both pads hold spatial components, their cube areas swap **blocks, block entities and entities**. Cost and cooldown follow `spatialSwapCost` / `spatialCooldown`, using the smaller range of the two pads, as the old code did.
 - Blocks are swapped in each side's **own block space**: plot coordinates on a Sable ship, world coordinates otherwise. **Blocks are never rotated or mirrored.** They keep their exact state and NBT, so multiparts such as AE2 cable buses stay intact. Entities go through the same position-only transfer as Phase 3.
-- Block entities move with their NBT. Respect AE2's spatial blacklist tag, plus our own `mcsingularity:spatial_immovable` tag. Never move bedrock or blocks that can't be broken.
+- Block entities move with their NBT. Respect AE2's spatial blacklist tag, plus our own `ae_singularity:spatial_immovable` tag. Never move bedrock or blocks that can't be broken.
 - Study AE2's spatial IO and storage-cell code for how it moves regions safely (neighbour updates, lighting, ticking, chunk loading). Reuse its approach, not its internals.
 - Done when: a 3×3×3 spatial swap between ground and a rotated Aeronautics ship moves blocks, a chest with its contents, and a player intact
 
 Status:
 - [x] Trigger: spatial pads use the same send and receive modes as entity pads. A pad that is ready to send (cooldown over, send mode met) starts the swap if its partner can receive. Without a Redstone Card ("always") the areas swap back and forth every cooldown.
 - [x] `SpatialSwap`: captures both cubes, removes block entities before their blocks (nothing drops), places every block without neighbour updates, loads the saved data into the new block entities, then fits shapes and updates neighbours once everything is in place. Entities move last, through the entity transfer. Each cube is in its own pad's grid, so ships work the same way; nothing is rotated.
-- [x] Never moved: AE2's spatial blacklist, `mcsingularity:spatial_immovable` (new, empty) and unbreakable blocks (bedrock). A skipped position keeps both sides as they are. Other pads move with their blocks.
+- [x] Never moved: AE2's spatial blacklist, `ae_singularity:spatial_immovable` (new, empty) and unbreakable blocks (bedrock). A skipped position keeps both sides as they are. Other pads move with their blocks.
 - [x] Interference: in one level, if the areas overlap or either area holds the other pad of the pair, nothing swaps and both pads show "Blocked".
 - [x] Cost: each pad pays `spatialSwapCost` per block over the smaller pad's cube (`× volume^costExponent`), with its own Acceleration and Energy Cards. Both pads take `spatialCooldown`. The screen shows the swap cost and cooldown for spatial pads.
 - [x] GameTests (41): blocks and a chest with its items swap and nothing drops; bedrock stays, with what faced it; entities swap with the blocks; two 3×3×3 cubes swap block for block; mixed sizes swap the smaller cube. Unit test for the swap cost.
@@ -383,14 +383,14 @@ A pad on an Aeronautics ship reaches outside the ship, and a world pad reaches i
 - Entities (items, mobs, players) already worked: Sable keeps them in world coordinates, and the scan converts each one into the pad's grid (Phase 3). Now tested on moving ships.
 - Blocks (spatial): each cell of a pad's cube finds its block at the cell's centre in world space: the pad's own grid first, then the world, then any other ship there (Sable Companion's `runIncludingSubLevels`). An empty cell is the pad's own ship's when it is inside that ship's block bounds (its deck, its hold), else another ship's when it is inside that one's bounds (a block sent onto a passing boom joins it), else the world's (decided 2026-12-10: blocks dropped from a crane arm into open air land in the world; no "keep on my ship" toggle for now). Nothing is rotated: only the cell's centre point is converted, so on a tilted ship what it grabs comes out at a slant.
 - Each block is taken at most once (cells of a tilted cube can land on the same block), and the two pads never move.
-- Repeatable rigs: `/mcsdev testbed run <rig>` rebuilds a rig and plays its script (levers, buttons, waits), reporting PASS or FAIL for each check in chat and the log. `./gradlew runClient -PtestbedRun=<rig>` plays it on its own once the world loads.
+- Repeatable rigs: `/aesdev testbed run <rig>` rebuilds a rig and plays its script (levers, buttons, waits), reporting PASS or FAIL for each check in chat and the log. `./gradlew runClient -PtestbedRun=<rig>` plays it on its own once the world loads.
 
 Phase 7 status (branch `feature/phase-7-reach`):
 - [x] `ShipReach` (cells across grids) and `SpatialSwap` taking each block once
 - [x] GameTest: a cube whose cells all land on one block takes it once (47 GameTests)
 - [x] Rig runner (`RigRun`): scripts of waits, actions and checks, played side by side.
 - [x] Create contraptions: anchored ones (piston, bearing, gantry, train) never teleport (Create tags them `c:teleporting_not_supported`); people on them do. A minecart contraption rides its cart, so it goes with it and still works on arrival. A spatial swap leaves the controller of an assembled contraption (piston, bearing, pulley) where it is: moving it away made the contraption delete itself with all its blocks.
-- [x] Moving testbed rigs, one case each. Each has a Loop lever (plays its cycle over and over; each cycle undoes the last, so it can run forever) and a Reset button (rebuilds it, ships included) by its signs; a second sign says what should happen. `/mcsdev testbed run <rig>` (or `-PtestbedRun=<rig>[*cycles]`) rebuilds it and plays one cycle (or that many) with every check in chat. They live in their own dev world, "Moving Rigs" (`-PquickPlay="Moving Rigs"`), 40 blocks apart; other worlds get only the stationary rigs. A looping rig starts a new cycle only with a player within 64 blocks. Cranes are Aeronautics booms on swivel bearings, turned by Create Sequenced Gearshifts.
+- [x] Moving testbed rigs, one case each. Each has a Loop lever (plays its cycle over and over; each cycle undoes the last, so it can run forever) and a Reset button (rebuilds it, ships included) by its signs; a second sign says what should happen. `/aesdev testbed run <rig>` (or `-PtestbedRun=<rig>[*cycles]`) rebuilds it and plays one cycle (or that many) with every check in chat. They live in their own dev world, "Moving Rigs" (`-PquickPlay="Moving Rigs"`), 40 blocks apart; other worlds get only the stationary rigs. A looping rig starts a new cycle only with a player within 64 blocks. Cranes are Aeronautics booms on swivel bearings, turned by Create Sequenced Gearshifts.
   - `crane_pile`: a crane's pad (under its boom tip, facing down) swaps a pile on a stand (blocks, a chest, items) with lane pad A's cube.
   - `ship_pass`: a world pad over a boom's tip swaps the block on it with lane pad B's each time the boom comes round.
   - `ship_to_ship`: a low boom swings under a high one, whose pad swaps its cargo with lane pad A's cube.
@@ -434,7 +434,7 @@ Phase 9 status (branch `feature/entity-components`):
 **Phase 10: Review fixes**
 
 A logic review of the teleporter (2026-12-11) found 13 holes. Decisions on how each is closed:
-- Dragons: the scan skips multipart pieces (`PartEntity`) and anything in the new entity tag `mcsingularity:teleport_blacklist` (the Ender Dragon by default). Moving a dragon part used to clone the dragon in the other dimension.
+- Dragons: the scan skips multipart pieces (`PartEntity`) and anything in the new entity tag `ae_singularity:teleport_blacklist` (the Ender Dragon by default). Moving a dragon part used to clone the dragon in the other dimension.
 - Claims: a pad acts as its owner (the grid node's owning player) through AE2's fake player. A block is protected when `mayInteract` fails or a `BreakEvent` for it is cancelled, as AE2's Matter Cannon checks. Protected blocks don't swap, entities standing in protected blocks aren't picked up, and nothing lands in one.
 - The world's edge: a spatial cell swaps only if it is inside build height, below the dimension's logical height (the Nether roof) and inside the world border. Cells on a Sable ship skip the last two checks.
 - Swapped blocks that can't stay where they land (torches, buttons) drop as items instead of vanishing.
@@ -475,15 +475,15 @@ Phase 11 status (branch `fix/code-review`):
 ## Decisions
 
 1. **Pad form:** an AE2 cable-bus part, as in the old mod. No full-block pad.
-2. **Mod ID and package:** `mcsingularity` / `io.github.myrddraall.mcsingularity`.
+2. **Mod ID and package:** `ae_singularity` / `io.github.myrddraall.aesingularity`.
 3. **License:** MIT.
 4. **Spatial mode:** in scope for v1 (Phase 5).
 5. **Partner chunk not ticking entities:** pads still send. If the partner's chunk is loaded but not ticking entities (at the edge of the loaded area), arrivals wait there, frozen and unseen, until it ticks. They are not lost.
 
 ## Dev notes
 
-- Layout: a pnpm workspace on cpdevtools/git-flow. The mod is in `packages/mcsingularity` (Gradle).
-- Build: `./gradlew build`. Run: `./gradlew runClient`. GameTests: `./gradlew runGameTestServer`. Run all of these from `packages/mcsingularity`.
+- Layout: a pnpm workspace on cpdevtools/git-flow. The mod is in `packages/ae-singularity` (Gradle).
+- Build: `./gradlew build`. Run: `./gradlew runClient`. GameTests: `./gradlew runGameTestServer`. Run all of these from `packages/ae-singularity`.
 - CI runs `github.actions.build` and `github.actions.test`, which call Gradle with `-Pmod_version=$PROJECT_VERSION`. Put JUnit tests where `./gradlew test` picks them up.
 - AE2 comes from `https://maven.neoforged.net/releases` (`org.appliedenergistics:appliedenergistics2`).
 - Reference clone of the old project, for reading only; never copy its build setup.

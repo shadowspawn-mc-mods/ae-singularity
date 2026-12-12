@@ -30,7 +30,7 @@ importers:
         specifier: ^0.14.13
         version: 0.14.13
 
-  packages/mcsingularity: {}
+  packages/ae-singularity: {}
 
 packages:
 

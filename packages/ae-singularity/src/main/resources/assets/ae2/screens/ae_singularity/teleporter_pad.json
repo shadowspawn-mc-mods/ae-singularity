@@ -1,0 +1,57 @@
+{
+  "$schema": "../schema.json",
+  "includes": ["../common/common.json", "../common/player_inventory.json", "../common/toolbox.json"],
+  "background": {
+    "texture": "guis/ae_singularity/quantum_teleporter.png",
+    "srcRect": [0, 0, 176, 166]
+  },
+  "images": {
+    "cooldown_bar": { "texture": "guis/ae_singularity/quantum_teleporter.png", "srcRect": [196, 0, 6, 18] },
+    "energy_bar": { "texture": "guis/ae_singularity/quantum_teleporter.png", "srcRect": [180, 0, 6, 18] },
+    "bar_bg": { "texture": "guis/ae_singularity/quantum_teleporter.png", "srcRect": [188, 0, 6, 18] },
+    "slot_bg": { "texture": "guis/ae_singularity/quantum_teleporter.png", "srcRect": [180, 18, 18, 19] }
+  },
+  "slots": {
+    "PLAYER_INVENTORY": { "left": 8, "bottom": 82, "grid": "BREAK_AFTER_9COLS" },
+    "PLAYER_HOTBAR": { "left": 8, "bottom": 24, "grid": "HORIZONTAL" },
+    "AE_SINGULARITY_SINGULARITY": { "left": 80, "top": 40 },
+    "AE_SINGULARITY_MODE": { "left": 30, "top": 16 },
+    "AE_SINGULARITY_ENERGY": { "left": 50, "top": 16 },
+    "AE_SINGULARITY_PARTNER_ENERGY": { "left": 110, "top": 16 },
+    "AE_SINGULARITY_PARTNER_MODE": { "left": 130, "top": 16 }
+  },
+  "widgets": {
+    "cooldown_bar_bg": { "left": 23, "top": 15 },
+    "cooldown_bar": { "left": 23, "top": 15 },
+    "storage_slot_bg": { "left": 29, "top": 14 },
+    "energy_slot_bg": { "left": 49, "top": 14 },
+    "energy_bar_bg": { "left": 67, "top": 15 },
+    "energy_bar": { "left": 67, "top": 15 },
+    "partner_energy_bar_bg": { "left": 103, "top": 15 },
+    "partner_energy_bar": { "left": 103, "top": 15 },
+    "partner_energy_slot_bg": { "left": 109, "top": 14 },
+    "partner_storage_slot_bg": { "left": 129, "top": 14 },
+    "partner_cooldown_bar_bg": { "left": 147, "top": 15 },
+    "partner_cooldown_bar": { "left": 147, "top": 15 },
+    "link_status_tooltip": { "left": 58, "top": 59, "width": 60, "height": 6 },
+    "mode_this_tooltip": { "left": 11, "top": 43, "width": 60, "height": 5 },
+    "mode_other_tooltip": { "left": 105, "top": 43, "width": 60, "height": 5 }
+  },
+  "text": {
+    "player_inventory_title": {
+      "text": { "translate": "container.inventory" },
+      "position": { "left": 8, "bottom": 94 }
+    },
+    "dialog_title": {
+      "text": { "translate": "item.ae_singularity.teleporter_pad" },
+      "position": { "left": 8, "top": 3 }
+    },
+    "mode_this": { "position": { "left": 41, "top": 44 }, "scale": 0.5, "align": "CENTER" },
+    "mode_other": { "position": { "left": 135, "top": 44 }, "scale": 0.5, "align": "CENTER" },
+    "send_this": { "position": { "left": 41, "top": 50 }, "scale": 0.5, "align": "CENTER" },
+    "receive_this": { "position": { "left": 41, "top": 55 }, "scale": 0.5, "align": "CENTER" },
+    "send_other": { "position": { "left": 135, "top": 50 }, "scale": 0.5, "align": "CENTER" },
+    "receive_other": { "position": { "left": 135, "top": 55 }, "scale": 0.5, "align": "CENTER" },
+    "link_status": { "position": { "left": 88, "top": 61 }, "scale": 0.5, "align": "CENTER" }
+  }
+}

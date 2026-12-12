@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "ae_singularity:item/entity_cell_component_1k"
+  }
+}
