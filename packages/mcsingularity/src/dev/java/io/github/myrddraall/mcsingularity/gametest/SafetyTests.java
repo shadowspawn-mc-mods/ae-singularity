@@ -22,7 +22,6 @@ import appeng.util.SettingsFrom;
 import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
-import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
@@ -181,12 +180,12 @@ public final class SafetyTests {
         var nether = level.getServer().getLevel(Level.NETHER);
         var pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(2, 2, 2));
         var home = pig.blockPosition();
-        var src = new Box(home.getX(), home.getY(), home.getZ(), home.getX() + 1, home.getY() + 1, home.getZ() + 1);
+        var src = new AABB(home.getX(), home.getY(), home.getZ(), home.getX() + 1, home.getY() + 1, home.getZ() + 1);
         int top = level.getMaxBuildHeight();
-        var aboveTop = new Box(home.getX(), top, home.getZ(), home.getX() + 1, top + 1, home.getZ() + 1);
+        var aboveTop = new AABB(home.getX(), top, home.getZ(), home.getX() + 1, top + 1, home.getZ() + 1);
         int bottom = level.getMinBuildHeight();
-        var belowBottom = new Box(home.getX(), bottom - 2, home.getZ(), home.getX() + 1, bottom - 1, home.getZ() + 1);
-        var netherRoof = new Box(0, 200, 0, 1, 201, 1);
+        var belowBottom = new AABB(home.getX(), bottom - 2, home.getZ(), home.getX() + 1, bottom - 1, home.getZ() + 1);
+        var netherRoof = new AABB(0, 200, 0, 1, 201, 1);
         for (var dst : List.of(aboveTop, belowBottom)) {
             var arrived = move(List.of(pig), src, PadSpace.WORLD, level, dst, PadSpace.WORLD);
             helper.assertTrue(arrived.isEmpty() && pig.blockPosition().equals(home), "moved to " + pig.blockPosition());
@@ -501,8 +500,8 @@ public final class SafetyTests {
 
     // ---- helpers -------------------------------------------------------------------------------
 
-    private static Box around(double x, double y, double z) {
-        return new Box(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5);
+    private static AABB around(double x, double y, double z) {
+        return new AABB(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5);
     }
 
     /** A stand-in claim mod: refuses block breaks at {@link #CLAIMED} positions. */

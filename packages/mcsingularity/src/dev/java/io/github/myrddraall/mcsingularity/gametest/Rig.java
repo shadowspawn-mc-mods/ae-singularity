@@ -1,5 +1,6 @@
 package io.github.myrddraall.mcsingularity.gametest;
 
+import net.minecraft.world.phys.AABB;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
@@ -12,7 +13,6 @@ import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
 import appeng.core.definitions.AEParts;
 import io.github.myrddraall.mcsingularity.ae.TeleporterPadPart;
-import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
 import io.github.myrddraall.mcsingularity.registry.ModRegistries;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
@@ -99,12 +99,12 @@ final class Rig {
     }
 
     /** Every entity a plain entity pad would send from {@code area}, with no protection checks. */
-    static List<Entity> scan(ServerLevel level, Box area, PadSpace space) {
+    static List<Entity> scan(ServerLevel level, AABB area, PadSpace space) {
         return EntityTransfer.scan(level, area, space, EntityTransfer.Kind.ENTITY, Protection.ANYWHERE);
     }
 
     /** Moves the entities with no protection checks at the destination. */
-    static List<Entity> move(List<Entity> entities, Box src, PadSpace srcSpace, ServerLevel dstLevel, Box dst,
+    static List<Entity> move(List<Entity> entities, AABB src, PadSpace srcSpace, ServerLevel dstLevel, AABB dst,
             PadSpace dstSpace) {
         return EntityTransfer.move(entities, src, srcSpace, dstLevel, dst, dstSpace, Protection.ANYWHERE);
     }

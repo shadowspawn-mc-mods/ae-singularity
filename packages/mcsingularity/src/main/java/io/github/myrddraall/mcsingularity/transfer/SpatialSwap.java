@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import appeng.api.ids.AETags;
 import io.github.myrddraall.mcsingularity.MCSingularity;
 import dev.ryanhcode.sable.companion.SableCompanion;
-import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
 import net.minecraft.core.BlockPos;
@@ -326,7 +325,7 @@ public final class SpatialSwap {
         level.updateNeighborsAt(pos, state.getBlock());
     }
 
-    private static Box box(BlockPos min, int size) {
-        return new Box(min.getX(), min.getY(), min.getZ(), min.getX() + size, min.getY() + size, min.getZ() + size);
+    private static AABB box(BlockPos min, int size) {
+        return new AABB(min.getX(), min.getY(), min.getZ(), min.getX() + size, min.getY() + size, min.getZ() + size);
     }
 }

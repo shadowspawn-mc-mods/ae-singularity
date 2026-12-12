@@ -1,6 +1,6 @@
 package io.github.myrddraall.mcsingularity.ae;
 
-import io.github.myrddraall.mcsingularity.core.Vec3d;
+import net.minecraft.world.phys.AABB;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
 import dev.ryanhcode.sable.companion.SableCompanion;
 import java.util.List;
@@ -36,8 +36,6 @@ import appeng.api.inventories.ISegmentedInventory;
 import appeng.util.Platform;
 import net.minecraft.resources.ResourceLocation;
 import io.github.myrddraall.mcsingularity.Config;
-import io.github.myrddraall.mcsingularity.core.Box;
-import io.github.myrddraall.mcsingularity.core.Face;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadArea;
 import io.github.myrddraall.mcsingularity.core.PadActivity;
@@ -107,10 +105,10 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
     private int syncedOutline = -1;
     /** Client only: the outline to draw, or null. */
     @Nullable
-    private Box clientOutline;
+    private AABB clientOutline;
     /** Client only: the part of the outline that swaps, when smaller than the outline; else null. */
     @Nullable
-    private Box clientActive;
+    private AABB clientActive;
     /** Client only: whether the pad shows its "linked" lights. */
     private boolean clientLinked;
     /** Flashes so far (not saved): each new one tells clients to flash the centre glow. */
@@ -242,28 +240,26 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         var pose = ship.logicalPose();
         return new PadSpace() {
             @Override
-            public Vec3d toWorld(Vec3d local) {
-                var w = pose.transformPosition(new Vec3(local.x(), local.y(), local.z()));
-                return new Vec3d(w.x, w.y, w.z);
+            public Vec3 toWorld(Vec3 local) {
+                return pose.transformPosition(local);
             }
 
             @Override
-            public Vec3d toLocal(Vec3d world) {
-                var l = pose.transformPositionInverse(new Vec3(world.x(), world.y(), world.z()));
-                return new Vec3d(l.x, l.y, l.z);
+            public Vec3 toLocal(Vec3 world) {
+                return pose.transformPositionInverse(world);
             }
         };
     }
 
     /** The pad's area of effect, in its own block grid (see {@link #getSpace()}); null if not placed. */
     @Nullable
-    public Box getArea(int range) {
+    public AABB getArea(int range) {
         var pos = getPos();
         var side = getSide();
         if (pos == null || side == null) {
             return null;
         }
-        return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
+        return PadArea.of(pos.getX(), pos.getY(), pos.getZ(), side, range,
                 getAreaDistance());
     }
 
@@ -815,13 +811,13 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
 
     /** Client only: the part of the outline that swaps when it is smaller than the outline; else null. */
     @Nullable
-    public Box getClientActive() {
+    public AABB getClientActive() {
         return clientActive;
     }
 
     /** Client only: the outline to draw, in the pad's own block grid; null when off. */
     @Nullable
-    public Box getClientOutline() {
+    public AABB getClientOutline() {
         return clientOutline;
     }
 
@@ -857,11 +853,11 @@ public class TeleporterPadPart extends UpgradeablePart implements IGridTickable,
         var pos = getPos();
         var side = getSide();
         clientOutline = show && pos != null && side != null
-                ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], range,
+                ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), side, range,
                         distance)
                 : null;
         clientActive = clientOutline != null && active < range
-                ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), Face.values()[side.get3DDataValue()], active,
+                ? PadArea.of(pos.getX(), pos.getY(), pos.getZ(), side, active,
                         distance)
                 : null;
         AreaOutlines.update(this);

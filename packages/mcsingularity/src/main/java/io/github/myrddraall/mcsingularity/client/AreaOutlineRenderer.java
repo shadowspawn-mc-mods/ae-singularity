@@ -1,11 +1,11 @@
 package io.github.myrddraall.mcsingularity.client;
 
+import net.minecraft.world.phys.AABB;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ryanhcode.sable.companion.SableCompanion;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import io.github.myrddraall.mcsingularity.ae.AreaOutlines;
-import io.github.myrddraall.mcsingularity.core.Box;
 import org.jetbrains.annotations.Nullable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
@@ -63,12 +63,12 @@ public final class AreaOutlineRenderer {
         buffers.endBatch(RenderType.lines());
     }
 
-    private static void box(VertexConsumer lines, PoseStack.Pose pose, Box box, @Nullable Pose3dc shipPose, Vec3 cam,
+    private static void box(VertexConsumer lines, PoseStack.Pose pose, AABB box, @Nullable Pose3dc shipPose, Vec3 cam,
             int color) {
         var corners = new Vec3[8];
         for (int i = 0; i < 8; i++) {
-            var c = new Vec3((i & 1) == 0 ? box.minX() : box.maxX(), (i & 2) == 0 ? box.minY() : box.maxY(),
-                    (i & 4) == 0 ? box.minZ() : box.maxZ());
+            var c = new Vec3((i & 1) == 0 ? box.minX : box.maxX, (i & 2) == 0 ? box.minY : box.maxY,
+                    (i & 4) == 0 ? box.minZ : box.maxZ);
             corners[i] = (shipPose == null ? c : shipPose.transformPosition(c)).subtract(cam);
         }
         for (var e : EDGES) {

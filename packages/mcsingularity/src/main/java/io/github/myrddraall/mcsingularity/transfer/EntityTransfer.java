@@ -9,10 +9,8 @@ import org.jetbrains.annotations.Nullable;
 
 import io.github.myrddraall.mcsingularity.Config;
 import io.github.myrddraall.mcsingularity.MCSingularity;
-import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.PadSpace;
 import io.github.myrddraall.mcsingularity.core.TransferMath;
-import io.github.myrddraall.mcsingularity.core.Vec3d;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -68,19 +66,17 @@ public final class EntityTransfer {
      * paintings and leash knots on their walls, teleport-immune entities (and vehicles carrying one), and, with
      * {@code playersMustSneak}, players who are not sneaking.
      */
-    public static List<Entity> scan(ServerLevel level, Box area, PadSpace space, Kind kind, Predicate<BlockPos> allowed) {
+    public static List<Entity> scan(ServerLevel level, AABB area, PadSpace space, Kind kind, Predicate<BlockPos> allowed) {
         if (level == null || area == null) {
             return List.of();
         }
-        var w = space.worldBounds(area);
-        var aabb = new AABB(w.minX(), w.minY(), w.minZ(), w.maxX(), w.maxY(), w.maxZ());
         boolean spatial = kind == Kind.SPATIAL;
         boolean sneak = !spatial && Config.SPEC.isLoaded() && Config.PLAYERS_MUST_SNEAK.get();
-        return level.getEntities((Entity) null, aabb, e -> e.isAlive()
+        return level.getEntities((Entity) null, space.worldBounds(area), e -> e.isAlive()
                 && !(e instanceof PartEntity)
                 && (kind != Kind.ITEMS || e instanceof ItemEntity || e instanceof ExperienceOrb)
                 && (spatial || !(e instanceof BlockAttachedEntity))
-                && space.touches(area, centre(e), e.getBbWidth(), e.getBbHeight())
+                && space.touches(area, e.getBoundingBox().getCenter(), e.getBbWidth(), e.getBbHeight())
                 && !e.isSpectator()
                 && !e.isPassenger()
                 && !e.getType().is(Tags.EntityTypes.TELEPORTING_NOT_SUPPORTED)
@@ -90,11 +86,6 @@ public final class EntityTransfer {
                 && (spatial || !hasImmuneRider(e))
                 && (!sneak || !hasPlayerNotSneaking(e))
                 && allowed.test(e.blockPosition()));
-    }
-
-    private static Vec3d centre(Entity e) {
-        var c = e.getBoundingBox().getCenter();
-        return new Vec3d(c.x, c.y, c.z);
     }
 
     private static boolean hasImmuneRider(Entity vehicle) {
@@ -128,8 +119,8 @@ public final class EntityTransfer {
      * Returns the entities that arrived, riders included. Across dimensions these are new entity
      * objects (vanilla recreates non-players), so act on the result, not the input.
      */
-    public static List<Entity> move(List<Entity> entities, Box src, PadSpace srcSpace, ServerLevel dstLevel,
-            Box dst, PadSpace dstSpace, Predicate<BlockPos> allowed) {
+    public static List<Entity> move(List<Entity> entities, AABB src, PadSpace srcSpace, ServerLevel dstLevel,
+            AABB dst, PadSpace dstSpace, Predicate<BlockPos> allowed) {
         var arrived = new ArrayList<Entity>();
         if (entities == null || src == null || dstLevel == null || dst == null) {
             return arrived;
@@ -139,7 +130,7 @@ public final class EntityTransfer {
                 continue;
             }
             // An entity only partly over the source lands on the edge of the destination, not past it.
-            var from = src.clamp(srcSpace.toLocal(new Vec3d(e.getX(), e.getY(), e.getZ())));
+            var from = TransferMath.clamp(src, srcSpace.toLocal(e.position()));
             var to = landing(e, dstLevel, dst, dstSpace, TransferMath.map(from, src, dst), allowed);
             if (to == null) {
                 continue;
@@ -152,7 +143,7 @@ public final class EntityTransfer {
             } else {
                 // The 1.21 dimension change: carries riders and remounts them. The portal ticket keeps
                 // the arrival chunk loaded for a while after, as vanilla portals do.
-                root = e.changeDimension(new DimensionTransition(dstLevel, new Vec3(to.x(), to.y(), to.z()),
+                root = e.changeDimension(new DimensionTransition(dstLevel, to,
                         e.getDeltaMovement(), e.getYRot(), e.getXRot(), DimensionTransition.PLACE_PORTAL_TICKET));
             }
             if (root == null) {
@@ -177,17 +168,17 @@ public final class EntityTransfer {
      * outside the world or refused.
      */
     @Nullable
-    private static Vec3d landing(Entity e, ServerLevel level, Box dst, PadSpace space, Vec3d local,
+    private static Vec3 landing(Entity e, ServerLevel level, AABB dst, PadSpace space, Vec3 local,
             Predicate<BlockPos> allowed) {
-        int steps = (int) Math.ceil(dst.sizeY() / STEP);
+        int steps = (int) Math.ceil(dst.getYsize() / STEP);
         for (int i = 0; i <= 2 * steps; i++) {
             // 0, +1, -1, +2, -2, ... steps from the mapped height
             double dy = (i % 2 == 1 ? 1 : -1) * ((i + 1) / 2) * STEP;
             double y = local.y() + dy;
-            if (y < dst.minY() || y >= dst.maxY()) {
+            if (y < dst.minY || y >= dst.maxY) {
                 continue;
             }
-            var world = space.toWorld(new Vec3d(local.x(), y, local.z()));
+            var world = space.toWorld(new Vec3(local.x(), y, local.z()));
             if (!insideWorld(level, world)) {
                 continue;
             }
@@ -200,7 +191,7 @@ public final class EntityTransfer {
     }
 
     /** Within the build height, below the logical height (the Nether roof) and inside the world border. */
-    public static boolean insideWorld(Level level, Vec3d world) {
+    public static boolean insideWorld(Level level, Vec3 world) {
         int top = level.getMinBuildHeight() + level.dimensionType().logicalHeight();
         return world.y() >= level.getMinBuildHeight() && world.y() < Math.min(top, level.getMaxBuildHeight())
                 && level.getWorldBorder().isWithinBounds(world.x(), world.z());

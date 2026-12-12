@@ -1,5 +1,6 @@
 package io.github.myrddraall.mcsingularity.ae;
 
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -13,7 +14,6 @@ import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
 
-import io.github.myrddraall.mcsingularity.core.Vec3d;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
@@ -50,7 +50,7 @@ public final class SingularityRegistry extends SavedData {
     }
 
     /** One end: the pad's block position and its world position (they differ on a ship). */
-    public record End(UUID id, long freq, ResourceKey<Level> dimension, BlockPos pos, Vec3d world, State state,
+    public record End(UUID id, long freq, ResourceKey<Level> dimension, BlockPos pos, Vec3 world, State state,
             long lastSeen) {
         boolean isAt(Level level, BlockPos at) {
             return dimension.equals(level.dimension()) && pos.equals(at);
@@ -173,7 +173,7 @@ public final class SingularityRegistry extends SavedData {
             CLAIMS.add(pad);
             return;
         }
-        var world = pad.getSpace().toWorld(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+        var world = pad.getSpace().toWorld(Vec3.atCenterOf(pos));
         var end = new End(id, freq, level.dimension(), pos.immutable(), world, State.PLACED, level.getGameTime());
         var old = registry.put(end);
         if (old == null || old.state() != State.PLACED || !old.pos().equals(pos)) {
@@ -357,7 +357,7 @@ public final class SingularityRegistry extends SavedData {
             var id = e.getUUID("id");
             var state = "IN_TRANSIT".equals(e.getString("state")) ? State.IN_TRANSIT : State.PLACED;
             registry.put(new End(id, e.getLong("freq"), ResourceKey.create(Registries.DIMENSION, dim),
-                    BlockPos.of(e.getLong("pos")), new Vec3d(e.getDouble("x"), e.getDouble("y"), e.getDouble("z")),
+                    BlockPos.of(e.getLong("pos")), new Vec3(e.getDouble("x"), e.getDouble("y"), e.getDouble("z")),
                     state, e.getLong("lastSeen")));
         }
         return registry;

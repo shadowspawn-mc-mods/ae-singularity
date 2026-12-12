@@ -16,7 +16,7 @@ The old code is used as a reference for what the pad does, not for how it is bui
 |---|---|---|
 | Minecraft | 1.21.1 | Most common modding version. AE2 stable, Create and Aeronautics all target it. |
 | Loader | NeoForge only | AE2 has no Fabric build past 1.20.1, so a Fabric side would have no AE2 to hook into. |
-| Hedge | `core` package with no loader or AE2 imports | Unit-testable. Makes a later port cheaper if AE2 ever returns to Fabric. |
+| Hedge | `core` package with no loader or AE2 imports | Unit-testable. Makes a later port cheaper if AE2 ever returns to Fabric. Minecraft's own value types (`Vec3`, `AABB`, `Direction`, `BlockPos`) are allowed: the unit tests have them without starting the game. |
 | Java | 21 (Gradle toolchain) | Required by MC 1.21.1. |
 
 ## Feature reference (from mc-ae-quantum)
@@ -81,10 +81,10 @@ Problems in the old code to avoid:
 ```
 src/main/java/io/github/myrddraall/mcsingularity   # the published mod
 ├── MCSingularity, Config
-├── core/                  # no NeoForge or AE2 imports; unit tested
+├── core/                  # no NeoForge or AE2 imports (Minecraft's Vec3, AABB, Direction are fine); unit tested
 │   ├── LinkRules          # link-mode resolution, costs, cooldowns
 │   ├── LinkMode, PadMode, PadStatus, PadActivity, SendMode, ReceiveMode
-│   ├── PadArea, Box, Face, Vec3d, PadSpace   # areas in a pad's own grid; PadSpace converts to world
+│   ├── PadArea, PadSpace  # areas (AABB) in a pad's own grid; PadSpace converts to world
 │   └── TransferMath, SwayMath
 ├── ae/                    # AE2 integration
 │   ├── TeleporterPadPart  # the part: slots, settings, redstone, cooldowns, NBT
@@ -93,7 +93,7 @@ src/main/java/io/github/myrddraall/mcsingularity   # the published mod
 │   ├── SingularityRegistry # SavedData: where each end of each pair was last seen
 │   ├── PadUpgradeInventory, PadUpgradeSlot, ModeComponents, PadSettings (Memory Card)
 │   ├── TeleporterPadMenu, PadStats, PadText, PadInWorldTooltip (Jade / TOP)
-│   └── AreaOutlines, SingularityCommand, ViewOnlySlot
+│   └── AreaOutlines, SingularityCommand
 ├── transfer/
 │   ├── EntityTransfer     # scan an area, move entities (dimensions, passengers, safe landing)
 │   ├── SpatialSwap        # swap two cubes of blocks
