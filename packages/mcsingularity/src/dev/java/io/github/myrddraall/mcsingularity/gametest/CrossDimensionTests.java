@@ -31,6 +31,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * bridge ring standing in the z=4 plane (link chamber at 6,3,4) fed by cables at 6,1,3 and 6,1,4.
  * Nether: the same idea at a force-loaded spot per test, with a receive-only pad B. The bridge
  * forms, gets one entangled singularity on each side, and the two halves become one grid.
+ * <p>
+ * The Nether spot is a new chunk in a fresh world: it has to be generated before it ticks, which takes real time
+ * while GameTest ticks run fast. Until it ticks, AE2 gives its link chamber no grid node, and an entity sent there is
+ * not seen. So each test waits for it (usually well under 200 ticks) before putting the singularities in: AE2 joins
+ * the two halves when the singularities go in and only if both chambers are on their grids then.
  */
 @GameTestHolder(MCSingularity.MODID)
 @PrefixGameTestTemplate(false)
@@ -40,11 +45,11 @@ public final class CrossDimensionTests {
     private CrossDimensionTests() {}
 
     /** A pig carrying a chicken goes from the Overworld to the Nether, rider still mounted, both sick. */
-    @GameTest(template = EMPTY, timeoutTicks = 300)
+    @GameTest(template = EMPTY, timeoutTicks = 1200)
     public static void teleportsAcrossDimensionsWithRiders(GameTestHelper helper) {
         var rig = new TwoWorlds(helper, 0, 91L);
         helper.startSequence()
-                .thenWaitUntil(rig::assertFormed)
+                .thenWaitUntil(rig::assertReady)
                 .thenExecute(rig::bridge)
                 .thenWaitUntil(rig::assertLinked)
                 .thenExecute(() -> {
@@ -69,11 +74,11 @@ public final class CrossDimensionTests {
     }
 
     /** Taking the singularity out of the bridge splits the grid: the pads lose each other, each now off the network. */
-    @GameTest(template = EMPTY, timeoutTicks = 300)
+    @GameTest(template = EMPTY, timeoutTicks = 1200)
     public static void breakingTheBridgeDropsTheLink(GameTestHelper helper) {
         var rig = new TwoWorlds(helper, 1, 92L);
         helper.startSequence()
-                .thenWaitUntil(rig::assertFormed)
+                .thenWaitUntil(rig::assertReady)
                 .thenExecute(rig::bridge)
                 .thenWaitUntil(rig::assertLinked)
                 .thenExecute(() -> rig.core(helper.getLevel(), rig.linkA).clearContent())
@@ -132,9 +137,13 @@ public final class CrossDimensionTests {
             Rig.pad(nether, padB, freq, null, false);
         }
 
-        void assertFormed() {
-            helper.assertTrue(core(helper.getLevel(), linkA).isFormed(), "Overworld bridge not formed");
-            helper.assertTrue(core(nether, linkB).isFormed(), "Nether bridge not formed");
+        /** Both bridges formed and on their grids, and the Nether side ticking entities. */
+        void assertReady() {
+            var coreA = core(helper.getLevel(), linkA);
+            var coreB = core(nether, linkB);
+            helper.assertTrue(coreA.isFormed() && coreA.getMainNode().isActive(), "Overworld bridge not ready");
+            helper.assertTrue(coreB.isFormed() && coreB.getMainNode().isActive(), "Nether bridge not ready");
+            helper.assertTrue(nether.isPositionEntityTicking(padB), "Nether side not ticking entities yet");
         }
 
         /** One entangled pair: a singularity in each link chamber. */
