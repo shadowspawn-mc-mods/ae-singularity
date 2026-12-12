@@ -178,6 +178,8 @@ neoForge {
 }
 
 neoForge.addModdingDependenciesTo(sourceSets.dev)
+// The unit tests use Minecraft's value types (Vec3, AABB, Direction); they never start the game.
+neoForge.addModdingDependenciesTo(sourceSets.test)
 
 // Sets up a dependency configuration called 'localRuntime'.
 // This configuration should be used instead of 'runtimeOnly' to declare

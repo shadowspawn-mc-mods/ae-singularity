@@ -1,5 +1,6 @@
 package io.github.myrddraall.mcsingularity.ae;
 
+import appeng.menu.slot.InaccessibleSlot;
 import java.util.List;
 
 import appeng.api.inventories.InternalInventory;
@@ -131,8 +132,8 @@ public class TeleporterPadMenu extends UpgradeableMenu<TeleporterPadPart> {
         addSlot(slot(host != null ? host.getEnergyInventory() : new AppEngInternalInventory(1),
                 null, "energy"), ENERGY); // AE2's charger icon is an unfinished sprite; the screen draws ours
         partnerInv = new AppEngInternalInventory(2);
-        addSlot(new ViewOnlySlot(partnerInv, 0), PARTNER_MODE);
-        addSlot(new ViewOnlySlot(partnerInv, 1), PARTNER_ENERGY);
+        addSlot(new InaccessibleSlot(partnerInv, 0), PARTNER_MODE);
+        addSlot(new InaccessibleSlot(partnerInv, 1), PARTNER_ENERGY);
     }
 
     /** The pad's upgrade slots take a stack of one card type each (see {@link PadUpgradeInventory}). */

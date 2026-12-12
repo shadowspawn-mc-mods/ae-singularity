@@ -1,5 +1,7 @@
 package io.github.myrddraall.mcsingularity.ae;
 
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.AABB;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -16,12 +18,10 @@ import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IGridServiceProvider;
 import io.github.myrddraall.mcsingularity.Config;
-import io.github.myrddraall.mcsingularity.core.Box;
 import io.github.myrddraall.mcsingularity.core.LinkMode;
 import io.github.myrddraall.mcsingularity.core.LinkRules;
 import io.github.myrddraall.mcsingularity.core.PadMode;
 import io.github.myrddraall.mcsingularity.core.PadStatus;
-import io.github.myrddraall.mcsingularity.core.Vec3d;
 import io.github.myrddraall.mcsingularity.transfer.EntityTransfer;
 import io.github.myrddraall.mcsingularity.transfer.Protection;
 import io.github.myrddraall.mcsingularity.transfer.ShipReach;
@@ -245,13 +245,13 @@ public final class PadGridService implements IGridServiceProvider {
                 | (partner != 0 ? PadStatus.INTERFERE_SELF_IN_PARTNER_AREA : 0);
     }
 
-    private static boolean holds(Box area, TeleporterPadPart pad) {
+    private static boolean holds(AABB area, TeleporterPadPart pad) {
         var pos = pad.getPos();
-        return pos != null && area.contains(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+        return pos != null && area.contains(Vec3.atCenterOf(pos));
     }
 
-    private static BlockPos min(Box area) {
-        return BlockPos.containing(area.minX(), area.minY(), area.minZ());
+    private static BlockPos min(AABB area) {
+        return BlockPos.containing(area.minX, area.minY, area.minZ);
     }
 
     /**
