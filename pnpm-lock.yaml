@@ -13,13 +13,13 @@ importers:
         version: 1.5.1(chokidar@3.6.0)
       '@cpdevtools/git-flow-cli':
         specifier: ^1.5.1
-        version: 1.5.1(chokidar@3.6.0)
+        version: 1.5.1(chokidar@3.6.0)(supports-color@8.1.1)
       '@cpdevtools/ts-dev-utilities-cli':
         specifier: ^1.1.6
         version: 1.2.2
       '@shadowspawn-mc-mods/git-flow-plugin-minecraft':
-        specifier: ^0.1.0-alpha.0
-        version: 0.1.0-alpha.0
+        specifier: ^0.1.0-alpha.1
+        version: 0.1.0-alpha.1
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -158,8 +158,8 @@ packages:
   '@octokit/types@13.10.0':
     resolution: {integrity: sha512-ifLaO34EbbPj0Xgro4G5lP5asESjwHracYJvVaPIyXMuiuXLlhic3S47cBdTb+jfODkTE5YtGCLt3Ay3+J97sA==}
 
-  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.0':
-    resolution: {integrity: sha512-Dwu01hULCrmmfdpieJVhio8j4vAAYbOy2s3I2j2hQw3FlX4T66q6bwD2AMnT6x2pQpOgCNtFvMyuioTvcFU6aQ==}
+  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.1':
+    resolution: {integrity: sha512-qkf5kjl12VgpfO0V8rRHaDJT0I2UGxTEbqTQeFkMwVmIAwg3+ApJaG0rhmb8g4DMDcs6pUEh6oto3gYOiNorIw==}
     engines: {node: '>=24'}
 
   '@sindresorhus/merge-streams@2.3.0':
@@ -791,11 +791,11 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.17': {}
 
-  '@cpdevtools/git-flow-cli@1.5.1(chokidar@3.6.0)':
+  '@cpdevtools/git-flow-cli@1.5.1(chokidar@3.6.0)(supports-color@8.1.1)':
     dependencies:
       '@cpdevtools/git-flow': 1.5.1(chokidar@3.6.0)
       '@oclif/core': 4.14.0
-      '@oclif/plugin-autocomplete': 3.3.0
+      '@oclif/plugin-autocomplete': 3.3.0(supports-color@8.1.1)
       '@oclif/plugin-help': 6.3.0
       prompts: 2.4.2
       semver: 7.8.6
@@ -874,7 +874,7 @@ snapshots:
       wrap-ansi: 7.0.0
       wsl-utils: 0.4.0
 
-  '@oclif/plugin-autocomplete@3.3.0':
+  '@oclif/plugin-autocomplete@3.3.0(supports-color@8.1.1)':
     dependencies:
       '@oclif/core': 4.14.0
       ansis: 3.17.0
@@ -945,7 +945,7 @@ snapshots:
     dependencies:
       '@octokit/openapi-types': 24.2.0
 
-  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.0':
+  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.1':
     dependencies:
       yaml: 2.9.1
 
