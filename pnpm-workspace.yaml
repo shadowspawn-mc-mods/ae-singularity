@@ -12,3 +12,4 @@ minimumReleaseAgeExclude:
   - '@cpdevtools/ts-dev-utilities'
   - '@cpdevtools/ts-dev-utilities-cli'
   - '@oclif/core'
+  - '@shadowspawn-mc-mods/git-flow-plugin-minecraft'

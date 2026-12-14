@@ -1,7 +1,33 @@
-# The NeoForge mod jar, attached to the GitHub Release.
-# github.actions.pack copies it from build/libs into ARTIFACT_OUTPUT_DIR first.
+# The NeoForge mod jar: attached to the GitHub Release and published to Modrinth and CurseForge
+# (registries in .publish/registries.yml). See @shadowspawn-mc-mods/git-flow-plugin-minecraft.
 artifacts:
-  - type: release-attachment
-    name: 'ae_singularity-${PACKAGE_VERSION}.jar'
-    path: '${ARTIFACT_OUTPUT_DIR}/ae_singularity-${PACKAGE_VERSION}.jar'
-    contentType: application/java-archive
+  - type: minecraft-mod
+    name: AE Singularity
+    path: 'build/libs/ae_singularity-${PACKAGE_VERSION}.jar'
+    registries: [modrinth]
+
+    minecraft: ['1.21.1']
+    loaders: [neoforge]
+    java: [21]
+
+    modrinth:
+      project: rP3kh6Bg # staging project; the production id goes here for real releases
+
+    # Sable Companion is bundled in the jar (jarJar) but has no Modrinth or CurseForge project, so
+    # it cannot be listed as embedded; it needs nothing from the player.
+    dependencies:
+      - modrinth: ae2
+        curseforge: applied-energistics-2
+        type: required
+      - modrinth: jei
+        curseforge: jei
+        type: optional
+      - modrinth: jade
+        curseforge: jade
+        type: optional
+      - modrinth: create-aeronautics
+        curseforge: create-aeronautics
+        type: optional
+      - modrinth: sable
+        curseforge: sable
+        type: optional

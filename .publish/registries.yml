@@ -1,4 +1,17 @@
 # Registries used when publishing release artifacts.
-# The mod jar is a GitHub Release attachment, so no external registry is needed yet.
-# See registries.example.yml for npm / nuget / docker entries.
-registries: {}
+# Registry types `modrinth` and `curseforge` come from @shadowspawn-mc-mods/git-flow-plugin-minecraft.
+# `auth` names the environment variable holding the token (see build-pack-publish.yml).
+#
+# Test setup: Modrinth staging and a CurseForge dry run. For real releases, drop `url`,
+# `skipDependencies` and `dryRun`, set `auth` to MODRINTH_TOKEN, and set the production
+# project ids in packages/ae-singularity/release-artifacts.yml.
+registries:
+  modrinth:
+    type: modrinth
+    url: https://staging-api.modrinth.com
+    auth: MODRINTH_STAGING_TOKEN
+    skipDependencies: true # staging has none of the projects we depend on
+  curseforge:
+    type: curseforge
+    auth: CURSEFORGE_TOKEN
+    dryRun: true # log the upload request instead of sending it
