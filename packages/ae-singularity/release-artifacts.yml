@@ -11,9 +11,9 @@ artifacts:
     java: [21]
 
     modrinth:
-      project: rP3kh6Bg # staging project; the production id goes here for real releases
+      project: G4k4IOj4 # ae-singularity
     curseforge:
-      project: 1875133
+      project: 1875133 # ae-singularity
 
     # Sable Companion is bundled in the jar (jarJar) but has no Modrinth or CurseForge project, so
     # it cannot be listed as embedded; it needs nothing from the player.
