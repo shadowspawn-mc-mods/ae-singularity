@@ -18,8 +18,8 @@ importers:
         specifier: ^1.1.6
         version: 1.2.2
       '@shadowspawn-mc-mods/git-flow-plugin-minecraft':
-        specifier: ^0.1.0-alpha.1
-        version: 0.1.0-alpha.1
+        specifier: ^0.1.0-alpha.2
+        version: 0.1.0-alpha.2
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -158,8 +158,8 @@ packages:
   '@octokit/types@13.10.0':
     resolution: {integrity: sha512-ifLaO34EbbPj0Xgro4G5lP5asESjwHracYJvVaPIyXMuiuXLlhic3S47cBdTb+jfODkTE5YtGCLt3Ay3+J97sA==}
 
-  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.1':
-    resolution: {integrity: sha512-qkf5kjl12VgpfO0V8rRHaDJT0I2UGxTEbqTQeFkMwVmIAwg3+ApJaG0rhmb8g4DMDcs6pUEh6oto3gYOiNorIw==}
+  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.2':
+    resolution: {integrity: sha512-RAi6k2xaF3LRApxWu/ryoD5r/fsrCgC850corAUtf7dZluHJ6mEYYsmWeE9roLpusCkGBS6eqZ4PDkI7xhbyvg==}
     engines: {node: '>=24'}
 
   '@sindresorhus/merge-streams@2.3.0':
@@ -945,7 +945,7 @@ snapshots:
     dependencies:
       '@octokit/openapi-types': 24.2.0
 
-  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.1':
+  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.2':
     dependencies:
       yaml: 2.9.1
 
