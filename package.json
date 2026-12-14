@@ -1,5 +1,5 @@
 {
-  "name": "@myrddraall/ae-singularity-workspace",
+  "name": "@shadowspawn-mc-mods/ae-singularity-workspace",
   "version": "0.0.0-MAIN",
   "private": true,
   "description": "AE Singularity: workspace root",
@@ -27,7 +27,7 @@
   "keywords": [],
   "author": "myrddraall",
   "license": "MIT",
-  "repository": "myrddraall/ae-singularity.git",
+  "repository": "shadowspawn-mc-mods/ae-singularity.git",
   "engines": {
     "node": ">=24"
   },
