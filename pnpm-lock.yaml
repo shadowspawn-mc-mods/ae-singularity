@@ -9,14 +9,17 @@ importers:
   .:
     devDependencies:
       '@cpdevtools/git-flow':
-        specifier: ^1.0.9
-        version: 1.3.0(chokidar@3.6.0)
+        specifier: ^1.5.1
+        version: 1.5.1(chokidar@3.6.0)
       '@cpdevtools/git-flow-cli':
-        specifier: ^1.0.9
-        version: 1.3.0(chokidar@3.6.0)
+        specifier: ^1.5.1
+        version: 1.5.1(chokidar@3.6.0)
       '@cpdevtools/ts-dev-utilities-cli':
         specifier: ^1.1.6
         version: 1.2.2
+      '@shadowspawn-mc-mods/git-flow-plugin-minecraft':
+        specifier: ^0.1.0-alpha.0
+        version: 0.1.0-alpha.0
       husky:
         specifier: ^9.1.7
         version: 9.1.7
@@ -30,7 +33,7 @@ importers:
         specifier: ^0.14.13
         version: 0.14.13
 
-  packages/mcsingularity: {}
+  packages/ae-singularity: {}
 
 packages:
 
@@ -57,13 +60,13 @@ packages:
     resolution: {integrity: sha512-AG+olLB+teKhkQ2WYJeaZqJwNLjtWTz1waQIP/tEYITzVzpdHLP7IXx2c/bH2JTsNCgvWlkqdCv91xcb8lul8Q==}
     engines: {node: '>=6.9.0'}
 
-  '@cpdevtools/git-flow-cli@1.3.0':
-    resolution: {integrity: sha512-86ySVul7y3wSDuPU5IfLIuteBS1hnimPRiMnkR19Bb3aiDedN3tn6y+HKTUaWzUqBymCmFSlf9g2kbIl71VnNg==, tarball: https://npm.pkg.github.com/download/@cpdevtools/git-flow-cli/1.3.0/4cf34adb03c404f63a164b1ace5379a73476ef70}
+  '@cpdevtools/git-flow-cli@1.5.1':
+    resolution: {integrity: sha512-5dh9PiIva6nRvvk03ZVKg8gheGO4utvEuAej2I5OqDMtpa/nRncsrxbS/OuiXynSlemDdOia4aF/6qdCHDRIfQ==, tarball: https://npm.pkg.github.com/download/@cpdevtools/git-flow-cli/1.5.1/b105a02492e329626db843cfa0b5d3143442ef29}
     engines: {node: '>=24'}
     hasBin: true
 
-  '@cpdevtools/git-flow@1.3.0':
-    resolution: {integrity: sha512-3yvO/Ny5BxtI5Xsm1zSNJ1kgKYagVhHv135KC2JoCBEXOI8jq9DGuxHCegdSHv1UMiUx1uNlDXywVuAvaqMvnw==, tarball: https://npm.pkg.github.com/download/@cpdevtools/git-flow/1.3.0/b09b531bf990df3f39c958ac32d5ae0d305fc828}
+  '@cpdevtools/git-flow@1.5.1':
+    resolution: {integrity: sha512-9tkfAIW0s0sV/ENz6lcdMGb7y2HbJ04rCeSJsBIO9/v7CF6cjsQe7QveU17R2JGVtTpjkmxFMCz4WWKa2r8DMg==, tarball: https://npm.pkg.github.com/download/@cpdevtools/git-flow/1.5.1/285e0ef6301d8e9c1e5e168c387a561ee38e1afb}
     engines: {node: '>=24'}
 
   '@cpdevtools/ts-dev-utilities-cli@1.2.2':
@@ -73,6 +76,10 @@ packages:
 
   '@cpdevtools/ts-dev-utilities@1.2.2':
     resolution: {integrity: sha512-qwKJyVPLwZm1xv3D+dMuqCjYzhAC5S9hqb1+4y/uuylDEVkWfLqaBN7KjOpy7c8pf7aAy2SRIK/NsRmux95iUA==, tarball: https://npm.pkg.github.com/download/@cpdevtools/ts-dev-utilities/1.2.2/00ff050ad1a7e0cfccbc475ca0f2d1f7999f07ed}
+    engines: {node: '>=24'}
+
+  '@cpdevtools/ts-dev-utilities@1.2.3-alpha.1':
+    resolution: {integrity: sha512-NyuHRGFM9y+OMGHFi1Vt6a78nzWIijMAVyOVEwW5QUhXPsYUVgjuC28Vp5Dlq2bMVlYMS/aJSeHbjr1IofnNWA==, tarball: https://npm.pkg.github.com/download/@cpdevtools/ts-dev-utilities/1.2.3-alpha.1/7103bf4553be6274b7d6b851aa5ae9baab002129}
     engines: {node: '>=24'}
 
   '@fastify/busboy@2.1.1':
@@ -150,6 +157,10 @@ packages:
 
   '@octokit/types@13.10.0':
     resolution: {integrity: sha512-ifLaO34EbbPj0Xgro4G5lP5asESjwHracYJvVaPIyXMuiuXLlhic3S47cBdTb+jfODkTE5YtGCLt3Ay3+J97sA==}
+
+  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.0':
+    resolution: {integrity: sha512-Dwu01hULCrmmfdpieJVhio8j4vAAYbOy2s3I2j2hQw3FlX4T66q6bwD2AMnT6x2pQpOgCNtFvMyuioTvcFU6aQ==}
+    engines: {node: '>=24'}
 
   '@sindresorhus/merge-streams@2.3.0':
     resolution: {integrity: sha512-LtoMMhxAlorcGhmFYI+LhPgbPZCkgP6ra1YL604EeF6U98pLlQ3iWIGMdWSC+vWmPBWBNgmDBAhnAobLROJmwg==}
@@ -780,9 +791,9 @@ snapshots:
 
   '@babel/helper-validator-identifier@7.29.17': {}
 
-  '@cpdevtools/git-flow-cli@1.3.0(chokidar@3.6.0)':
+  '@cpdevtools/git-flow-cli@1.5.1(chokidar@3.6.0)':
     dependencies:
-      '@cpdevtools/git-flow': 1.3.0(chokidar@3.6.0)
+      '@cpdevtools/git-flow': 1.5.1(chokidar@3.6.0)
       '@oclif/core': 4.14.0
       '@oclif/plugin-autocomplete': 3.3.0
       '@oclif/plugin-help': 6.3.0
@@ -794,11 +805,11 @@ snapshots:
       - chokidar
       - supports-color
 
-  '@cpdevtools/git-flow@1.3.0(chokidar@3.6.0)':
+  '@cpdevtools/git-flow@1.5.1(chokidar@3.6.0)':
     dependencies:
       '@actions/core': 1.11.1
       '@actions/github': 6.0.1
-      '@cpdevtools/ts-dev-utilities': 1.2.2
+      '@cpdevtools/ts-dev-utilities': 1.2.3-alpha.1
       adm-zip: 0.5.18
       fast-glob: 3.3.3
       nunjucks: 3.2.4(chokidar@3.6.0)
@@ -813,6 +824,14 @@ snapshots:
       '@cpdevtools/ts-dev-utilities': 1.2.2
 
   '@cpdevtools/ts-dev-utilities@1.2.2':
+    dependencies:
+      change-case: 5.4.4
+      globby: 14.1.0
+      jsonc-parser: 3.3.1
+      semver: 7.8.6
+      yaml: 2.9.1
+
+  '@cpdevtools/ts-dev-utilities@1.2.3-alpha.1':
     dependencies:
       change-case: 5.4.4
       globby: 14.1.0
@@ -925,6 +944,10 @@ snapshots:
   '@octokit/types@13.10.0':
     dependencies:
       '@octokit/openapi-types': 24.2.0
+
+  '@shadowspawn-mc-mods/git-flow-plugin-minecraft@0.1.0-alpha.0':
+    dependencies:
+      yaml: 2.9.1
 
   '@sindresorhus/merge-streams@2.3.0': {}
 

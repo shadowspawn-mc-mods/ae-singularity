@@ -1,8 +1,8 @@
 {
-  "name": "@myrddraall/mc-singularity-workspace",
+  "name": "@shadowspawn-mc-mods/ae-singularity-workspace",
   "version": "0.0.0-MAIN",
   "private": true,
-  "description": "MC Singularity: workspace root",
+  "description": "AE Singularity: workspace root",
   "scripts": {
     "build": "devutil run build",
     "check": "wireit",
@@ -16,9 +16,10 @@
     "test": "devutil run test"
   },
   "devDependencies": {
-    "@cpdevtools/git-flow": "^1.0.9",
-    "@cpdevtools/git-flow-cli": "^1.0.9",
+    "@cpdevtools/git-flow": "^1.5.1",
+    "@cpdevtools/git-flow-cli": "^1.5.1",
     "@cpdevtools/ts-dev-utilities-cli": "^1.1.6",
+    "@shadowspawn-mc-mods/git-flow-plugin-minecraft": "^0.1.0-alpha.0",
     "husky": "^9.1.7",
     "prettier": "^3.4.2",
     "syncpack": "^13.0.0",
@@ -26,8 +27,8 @@
   },
   "keywords": [],
   "author": "myrddraall",
-  "license": "UNLICENSED",
-  "repository": "myrddraall/mc-singularity.git",
+  "license": "MIT",
+  "repository": "shadowspawn-mc-mods/ae-singularity.git",
   "engines": {
     "node": ">=24"
   },

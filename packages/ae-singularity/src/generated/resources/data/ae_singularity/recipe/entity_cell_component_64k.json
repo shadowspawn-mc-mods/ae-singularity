@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "a": {
+      "tag": "c:dusts/fluix"
+    },
+    "b": {
+      "item": "ae_singularity:entity_cell_component_16k"
+    },
+    "c": {
+      "item": "ae2:engineering_processor"
+    }
+  },
+  "pattern": [
+    "aba",
+    "bcb",
+    "aba"
+  ],
+  "result": {
+    "count": 1,
+    "id": "ae_singularity:entity_cell_component_64k"
+  }
+}

@@ -1,7 +1,0 @@
-# The NeoForge mod jar, attached to the GitHub Release.
-# github.actions.pack copies it from build/libs into ARTIFACT_OUTPUT_DIR first.
-artifacts:
-  - type: release-attachment
-    name: 'mcsingularity-${PACKAGE_VERSION}.jar'
-    path: '${ARTIFACT_OUTPUT_DIR}/mcsingularity-${PACKAGE_VERSION}.jar'
-    contentType: application/java-archive
